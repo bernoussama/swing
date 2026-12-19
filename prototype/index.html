@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Peregrine · Flight study</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div class="dial"></div>
+<canvas aria-label="3D powered suit. Drag to orbit and scroll to zoom."></canvas>
+<header>
+  <div class="brand"><svg viewBox="0 0 50 36" width="44" fill="currentColor"><path d="M0 3h49L22 34l5-16H15l-4-5h20l3-4H5z"/></svg>FLIGHT STUDY</div>
+  <button id="tune" aria-controls="panel" aria-expanded="false"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 20 20"><path d="M1 5h6m4 0h8M1 15h10m4 0h4"/><circle cx="9" cy="5" r="2.2"/><circle cx="13" cy="15" r="2.2"/></svg>Tune</button>
+</header>
+<main>
+  <div class="eyebrow">SUIT &nbsp; / &nbsp; 01</div>
+  <h1>Peregrine</h1>
+  <div class="finish"><i></i>Carbon weave <i></i>Pearl & graphite</div>
+</main>
+<nav aria-label="Flight poses"><div class="eyebrow">POSES</div></nav>
+<footer>
+  <div class="hint"><svg viewBox="0 0 22 25" width="17" stroke="currentColor" fill="none" stroke-width="1.6"><rect x="4" y="2" width="14" height="21" rx="7"/><path d="M11 6v5"/></svg>Drag to orbit <b>·</b> Scroll to zoom</div>
+  <div class="tools"><button id="pause">Ⅱ &nbsp; Pause</button><button id="reset">↺ &nbsp; Reset view</button></div>
+</footer>
+<aside id="panel" hidden><div class="row"><strong>Tuning</strong><button id="close" aria-label="Close tuning">×</button></div><form></form><button id="defaults">Restore defaults</button></aside>
+<script type="module" src="./main.js"></script>
+</body></html>
