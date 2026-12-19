@@ -52,6 +52,7 @@ const fields=[
   ['surgeDecay','Burst fade',flight.surgeDecay,.5,10,.1,'Burst'],
   ['ignition','Vertical ignition (s)',.42,.15,.8,.01,'Burst'],
   ['windup','Launch windup (s)',.22,.05,.45,.01,'Burst'],
+  ['repeatWindup','Repeat boost windup (s)',.08,.02,.22,.01,'Burst'],
   ['ringSize','Ring size (m)',2.6,.5,8,.1,'Burst'],
   ['ringLife','Ring life (s)',.38,.1,3,.02,'Burst'],
   ['spinTime','Spin duration (s)',spinTime,.2,1.6,.05,'Spin'],
@@ -176,7 +177,7 @@ function cancelDrift(){
   held.delete('KeyV')
   cancelExit=true
 }
-let yaw=0, pitch=0, dragging=false, shiftAt=-1e9, motion
+let yaw=0, pitch=0, dragging=false, classicShiftAt=-1e9, motion
 addEventListener('keydown',e=>{
   // A focused slider keeps its own arrow keys. Every other key flies.
   if(e.target===level) return
@@ -187,7 +188,7 @@ addEventListener('keydown',e=>{
   const key=e.code
   if(!motion||edit.active) return
   if(/^Shift/.test(key)&&!e.repeat){
-    shiftAt=performance.now()
+    if(!momentum) classicShiftAt=performance.now()
     const input=read()
     if(!momentum||boostStatus(motor,input,settings)==='Ready') motion.prepare(input)
   }
@@ -235,7 +236,8 @@ function read(){
     momentum, hover:momentum&&held.has('KeyX'),
     x:axis('KeyD','KeyA'), z:axis('KeyW','KeyS'),
     lift:(held.has('Space')?1:0)-(held.has('KeyC')||held.has('ControlLeft')?1:0),
-    boost:(held.has('ShiftLeft')||held.has('ShiftRight'))&&performance.now()-shiftAt>=settings.windup*1000, yaw, pitch
+    boost:(held.has('ShiftLeft')||held.has('ShiftRight'))&&
+      (momentum ? !motion.winding : performance.now()-classicShiftAt>=settings.windup*1000), yaw, pitch
   }
 }
 

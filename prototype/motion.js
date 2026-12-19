@@ -1,3 +1,4 @@
+import {boostStatus} from './momentum.js'
 import {risk,riskDefaults} from './risk.js'
 import {MathUtils as M, Vector3} from 'three'
 
@@ -24,6 +25,7 @@ export function movement(motor,k){
     rise:0, steer:0, verticalLoad:0, lateral:0, stride:0, prone:0, launch:false, dash:new Vector3(),
     burstAge:Infinity, hit:new Vector3(), hitAge:Infinity, hitSpeed:0, brace:0, compression:0, shock:0}
   const direction=new Vector3()
+  let followUp=null, warmAge=Infinity, quick=false
   let pending=null, age=0, shown=false, airborne=false, stopping=0
   // One extra tap can chain a second turn without interrupting the first.
   let queued=false, spinAge=Infinity
@@ -32,13 +34,18 @@ export function movement(motor,k){
     else queued=true
   }
   function prepare(input){
-    // Every press restarts the windup, including one during an earlier windup.
+    // Buffer one physical tap without postponing the launch already in progress.
+    if(input.momentum&&pending){
+      followUp={...input}
+      return
+    }
+    quick=input.momentum&&warmAge<1
     pending={...input}
     age=0
     shown=false
   }
   function cancel(){
-    pending=null
+    pending=followUp=null
     shown=false
     state.windup=0
   }
@@ -83,9 +90,11 @@ export function movement(motor,k){
     let dash=null, launchedNow=false
     if(pending){
       age+=dt
-      if(x||z||lift) Object.assign(pending,{x,z,lift})
-      const duration=pending.lift>0 ? (k.ignition??k.windup) : k.windup
-      if(age>=duration&&shown){
+      if(!followUp&&(x||z||lift)) Object.assign(pending,{x,z,lift})
+      const normal=pending.lift>0 ? (k.ignition??k.windup) : k.windup
+      const duration=quick?Math.min(k.repeatWindup??.08,normal):normal
+      if(age>=duration&&(shown||quick)){
+        if(quick) s.windup=1
         const a=pending.x, b=pending.z||(!a&&!pending.lift?1:0)
         const c=b*Math.cos(pitch)
         s.dash.set(a*Math.cos(yaw)+c*Math.sin(yaw),pending.lift+b*Math.sin(pitch),
@@ -125,6 +134,11 @@ export function movement(motor,k){
       motor.step(dt,{...input,boost:boost&&!loading,lift:loading?0:lift,dash,spinning,rollWeight,damage:run.state.damage},k)
       run.step(dt,k.clearance==null?{...riskDefaults,...k}:k,spinning)
       s.launch=motor.fired
+      warmAge=motor.thrust===1?0:warmAge+dt
+      if(launchedNow&&followUp){
+        if(s.launch&&boostStatus(motor,followUp,k)==='Ready') prepare(followUp)
+        followUp=null
+      }
     }else motor.step(dt,ascent?{...input,ascent}:loading?{...input,lift:0,boost:false}:input,k)
     const level=Math.hypot(v.x,v.z), speed=v.length()
     const forward=v.x*Math.sin(yaw)-v.z*Math.cos(yaw)
@@ -213,5 +227,5 @@ export function movement(motor,k){
     s.burstAge=s.launch?0:s.burstAge+dt
     return s
   }
-  return {step,prepare,cancel,spin}
+  return {step,prepare,cancel,spin,get winding(){return !!pending}}
 }

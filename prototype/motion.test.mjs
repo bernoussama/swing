@@ -117,7 +117,7 @@ test('vertical ignition loads before the burst and releases slowly in both modes
   }
 })
 
-test('a press during windup restarts it without snapping, and the latest direction fires',()=>{
+test('a second press during windup queues in Momentum and restarts in Classic',()=>{
   for(const momentum of [true,false]){
     const {press,frames}=playground()
     const forward={momentum,z:1}
@@ -138,10 +138,17 @@ test('a press during windup restarts it without snapping, and the latest directi
       if(state.launch){launch=frame;break}
       assert.equal(state.mode,'Windup')
     }
-    assert.ok(launch>=12, `${momentum} new press gets a full windup (${launch})`)
+    if(momentum){
+      assert.equal(launch,7)
+      assert.ok(state.dash.z<-.99)
+      for(let i=0;i<5;i++){
+        state=frames(1,side)
+        assert.equal(state.launch,i===4)
+      }
+    }else assert.ok(launch>=12, 'Classic restarts the full windup')
     assert.ok(state.dash.x>.99&&Math.abs(state.dash.z)<.01, `${momentum} dash ${state.dash.toArray()}`)
     assert.ok(frames(1,side).windup<1, `${momentum} release starts after launch`)
-    // A later tap after the release gets its own full windup and impulse.
+    // A later tap still reaches the full pose and gets its own impulse.
     frames(45,forward)
     assert.ok(frames(1,forward).windup<.02, `${momentum} release settled`)
     press(forward)
@@ -450,4 +457,32 @@ test('in a powered bend, timing the burst and spinning tighten the exit',()=>{
   assert.ok(cruise<held)
   assert.ok(timed<cruise&&timed<corner(0))
   assert.ok(corner(15,true)<timed)
+})
+
+test('a warm re-press fires quickly even after a long hold, then returns to normal timing',()=>{
+  const pg=playground()
+  const forward={momentum:true,z:1}
+  pg.frames(90,{...forward,boost:true})
+  pg.frames(6,forward)
+  pg.press(forward)
+  assert.equal(pg.frames(4,forward).launch,false)
+  assert.equal(pg.frames(1,forward).launch,true)
+  pg.frames(75,forward)
+  pg.press(forward)
+  assert.equal(pg.frames(5,forward).launch,false)
+  assert.equal(pg.frames(9,forward).launch,true)
+})
+
+test('overheating blocks the buffered boost and cutting thrust clears both taps',()=>{
+  for(const cut of [true,false]){
+    const pg=playground({heatEnabled:true,cooling:5})
+    const forward={momentum:true,z:1}
+    pg.motor.heat=.95
+    pg.press(forward)
+    pg.press(forward)
+    let count=0
+    for(let i=0;i<40;i++) if(pg.frames(1,{...forward,drift:cut&&i===0}).launch) count++
+    assert.equal(count,cut?0:1)
+    assert.equal(pg.motor.hot,!cut)
+  }
 })
