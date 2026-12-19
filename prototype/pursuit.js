@@ -19,3 +19,9 @@ export const route=new CatmullRomCurve3([
   [313,382,234],[298,424,289],[258,455,329],[204,471,344],[149,475,329],[109,468,289]
 ].map(p=>new Vector3(...p)),true)
 route.arcLengthDivisions=2400
+
+export function loop(orbs){
+  const path=new CatmullRomCurve3(orbs.map(({x,y,z})=>new Vector3(x,y,z)),true)
+  path.arcLengthDivisions=orbs.length*120
+  return path
+}

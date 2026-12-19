@@ -1,15 +1,17 @@
 import {Vector3, MathUtils} from 'three'
-import {route} from './pursuit.js'
+import {route as original,loop} from './pursuit.js'
 import {drone} from './drone.js'
 
 export function intercept(scene,rig,motor,settings){
   const craft=drone(rig), target=craft.root
   scene.add(target)
   const marker=document.querySelector('#marker'), status=document.querySelector('#objective')
-  const length=route.getLength()
-  const screen=new Vector3(), ahead=new Vector3(), relative=new Vector3(), delta=new Vector3()
+  let route=original, length=route.getLength()
+  const track=targetMarker(marker), ahead=new Vector3(), relative=new Vector3(), delta=new Vector3()
   let distance, elapsed, caught, enabled
-  function reset(on){
+  function reset(on,made){
+    route=made?loop(made.orbs):original
+    length=route.getLength()
     enabled=on
     elapsed=distance=0
     caught=false
@@ -17,22 +19,6 @@ export function intercept(scene,rig,motor,settings){
     target.visible=on
     route.getPointAt(0,target.position)
     relative.subVectors(target.position,motor.position)
-  }
-
-  function track(camera,range){
-    camera.updateMatrixWorld()
-    screen.copy(target.position).applyMatrix4(camera.matrixWorldInverse)
-    const behind=screen.z>=0
-    if(behind) screen.z=-.01
-    screen.applyMatrix4(camera.projectionMatrix)
-    const w=innerWidth/2,h=innerHeight/2
-    let x=screen.x*w,y=-screen.y*h
-    if(behind&&Math.abs(x)+Math.abs(y)<1) x=w
-    const scale=Math.max(Math.abs(x)/Math.max(1,w-50),Math.abs(y)/Math.max(1,h-92),1)
-    marker.classList.toggle('edge',scale>1||behind)
-    marker.style.setProperty('--bearing',Math.atan2(y,x)+'rad')
-    marker.style.transform='translate('+x/scale+'px,'+y/scale+'px)'
-    marker.querySelector('span').textContent=Math.round(range)+' m'
   }
 
   function step(dt,camera){
@@ -58,9 +44,28 @@ export function intercept(scene,rig,motor,settings){
       status.textContent='Intercepted in '+(elapsed-dt*fraction).toFixed(2)+' s  ·  R to retry'
       return
     }
-    track(camera,range)
+    track(camera,target.position,range)
     status.textContent=motor.active?'Intercept  ·  '+elapsed.toFixed(1)+' s  ·  Get within '+settings.capture+' m':
       'Catch the drone  ·  W to launch'
   }
   return {reset,step}
+}
+
+export function targetMarker(marker){
+  const screen=new Vector3()
+  return function track(camera,position,range){
+    camera.updateMatrixWorld()
+    screen.copy(position).applyMatrix4(camera.matrixWorldInverse)
+    const behind=screen.z>=0
+    if(behind) screen.z=-.01
+    screen.applyMatrix4(camera.projectionMatrix)
+    const w=innerWidth/2,h=innerHeight/2
+    let x=screen.x*w,y=-screen.y*h
+    if(behind&&Math.abs(x)+Math.abs(y)<1) x=w
+    const scale=Math.max(Math.abs(x)/Math.max(1,w-50),Math.abs(y)/Math.max(1,h-92),1)
+    marker.classList.toggle('edge',scale>1||behind)
+    marker.style.setProperty('--bearing',Math.atan2(y,x)+'rad')
+    marker.style.transform='translate('+x/scale+'px,'+y/scale+'px)'
+    marker.querySelector('span').textContent=Math.round(range)+' m'
+  }
 }

@@ -1,9 +1,9 @@
 import * as T from 'three'
 
 // Short-lived additive effects for the flight playground: a layered shock ring
-// for a burst, a palm blast beam with a flash where it ends, and collision
+// for a burst and collision
 // contacts with amber spark streaks and a soft dust puff. Same glow colours as
-// the jets in thrust.js. effects(scene) returns {ring, beam, impact, step, reset}.
+// the jets in thrust.js. effects(scene) returns {ring, impact, step, reset}.
 
 const glow=`varying vec2 st;
   uniform float fade;
@@ -159,31 +159,6 @@ export function effects(scene){
     })
   }
 
-  // A beam from `from` to `to`, and a flash at `to`.
-  function beam(from,to,width=.07,life=.2){
-    const length=from.distanceTo(to)
-    const root=new T.Group()
-    root.position.copy(from)
-    scene.add(root)
-    if(length>1e-5) root.lookAt(to)
-    const core=new T.Mesh(rod,material(`void main(){
-        float edge=1.-abs(st.x*2.-1.);
-        gl_FragColor=vec4(mix(cold,hot,edge*edge),(.35+.65*edge)*fade);
-      }`))
-    root.add(core)
-    const flash=new T.Mesh(blob,material(`void main(){gl_FragColor=vec4(hot,.85*fade);}`))
-    flash.position.z=length
-    root.add(flash)
-    spawn(root,life*1.4,s=>{
-      const sb=Math.min(1,s*1.4)
-      const w=width*(1-sb*.7)
-      core.scale.set(w,w,length)
-      core.material.uniforms.fade.value=1-sb*sb
-      flash.scale.setScalar(.25+1.1*s)
-      flash.material.uniforms.fade.value=1-s*s
-    })
-  }
-
   // Collision contact at world `point` with outward world `normal`, scaled by
   // `strength` 0..1: a small amber flash, directional spark streaks and a soft
   // warm dust puff that drifts along the normal. No persistent state.
@@ -261,6 +236,49 @@ export function effects(scene){
     })
   }
 
+  // White centre, amber breakup and smoke from the damaged pack in the
+  // supplied flight clip at 1:58–2:01. Keep particles in world space.
+  const embers=new T.Group()
+  const fire=soft([1.7,.36,.035],true), hot=soft([2,1.4,.5],true)
+  const soot=soft([.14,.11,.13])
+  soot.uniforms.fade.value=.24
+  const particles=Array.from({length:48},(_,i)=>{
+    const mesh=new T.Mesh(blob,i%3===0?soot:i%3===1?fire:hot)
+    mesh.visible=false
+    embers.add(mesh)
+    return {mesh,v:new T.Vector3(),age:Infinity,life:0,size:0}
+  })
+  scene.add(embers)
+  let cursor=0, carry=0
+  function pack(point,velocity,risk,dt){
+    const blast=risk.exploded
+    if(blast) impact(point,new T.Vector3(0,1,0),1)
+    carry+=blast?48:risk.burning?dt*90:risk.damage===1?dt*10:0
+    while(carry>=1){
+      carry--
+      const p=particles[cursor++%particles.length]
+      const smoke=p.mesh.material===soot
+      if(!blast&&!risk.burning&&!smoke) continue
+      p.mesh.position.copy(point)
+      p.age=0
+      p.life=(.75+Math.random()*.5)*(blast?smoke?1.2:.48:smoke?.62:.19)
+      p.size=(.7+Math.random()*.55)*(blast?.85:smoke?.23:p.mesh.material===hot?.115:.18)
+      p.v.randomDirection().multiplyScalar(blast?2+Math.random()*4:.45)
+      p.v.y+=smoke?1.5:1.25
+      if(!blast) p.v.addScaledVector(velocity,.68)
+    }
+    for(const p of particles){
+      p.age+=dt
+      p.mesh.visible=p.age<p.life
+      if(!p.mesh.visible) continue
+      const f=p.age/p.life
+      p.mesh.position.addScaledVector(p.v,dt)
+      const radius=p.size*(.42+Math.sin(f*3.14))*(1-f)
+      p.mesh.scale.setScalar(radius)
+      if(p.mesh.material!==soot&&p.life<.3) p.mesh.scale.y*=1.8
+    }
+  }
+
   function step(dt){
     for(let i=live.length-1;i>=0;i--){
       const e=live[i]
@@ -276,9 +294,11 @@ export function effects(scene){
 
   // Drop every live effect at once, e.g. after teleporting or restarting.
   function reset(){
+    for(const p of particles){p.mesh.visible=false;p.age=Infinity}
+    carry=0
     for(const e of live) kill(e)
     live.length=0
   }
 
-  return {ring,beam,impact,liftOff,step,reset}
+  return {ring,impact,liftOff,pack,step,reset}
 }

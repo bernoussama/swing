@@ -9,7 +9,7 @@ const end = {deep:[.03,.55,.16], hot:[.25,1.15,.3], core:[.8,1.4,.8]}
 // rim and a dot screen, solid in depth like anything else in the city. You
 // are in front of it when nearer, and inside it the near half is in front
 // of you. Where a building hides it, a faint outline shows through.
-function shell(ctx,{ghost=false,order=7}={}) {
+export function shell(ctx,{ghost=false,order=7}={}) {
   const shared=ctx.u||{}
   const uniforms={
     time:shared.time||{value:0},

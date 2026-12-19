@@ -36,5 +36,12 @@ nav button:hover{background:#3c4466}
 #marker.edge:before{inset:-8px;border:solid #fff;border-width:3px 3px 0 0;border-radius:0;mask:none;transform:rotate(calc(var(--bearing) + 45deg))}
 #marker.edge:after{display:none}
 #marker span{position:absolute;top:23px;transform:translateX(-50%);white-space:nowrap;font:600 16px 'Barlow Condensed';text-shadow:0 1px 4px #000}
-@media(max-width:960px){#objective{left:auto;right:16px;transform:none}}
-@media(max-width:600px){nav{left:8px;top:8px}#objective{top:48px;right:8px}#readout{left:8px;top:90px;min-width:130px;font-size:12px}#keys{font-size:12px}}
+@media(max-width:1290px){#objective{left:auto;right:16px;transform:none}}
+@media(max-width:800px){nav{left:8px;top:8px}#objective{top:48px;right:8px}#readout{left:8px;top:90px;min-width:130px;font-size:12px}#keys{font-size:12px}}
+
+#difficulty select{float:right;font:inherit}
+#difficulty small{display:block;line-height:1.5;margin-top:8px;color:#515569}
+@media(max-width:450px){nav button{padding:7px 5px;font-size:12px}}
+@media(max-width:1450px){#objective{left:auto;right:16px;transform:none}}
+@media(max-width:900px){#objective{top:55px}nav{flex-wrap:wrap}}
+@media(max-width:420px){nav{gap:2px}nav button{font-size:11px;padding:6px 3px}}

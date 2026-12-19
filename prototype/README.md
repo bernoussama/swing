@@ -11,11 +11,32 @@ Open `/flight.html` on the same server. It builds the game's full city with its 
 
 ### Momentum
 
-Catch the drone by flying within 10 m of it. The clock starts with your first movement. Cut across its turns or dive toward the river to meet it on the next bend. **R** retries from the summit. **J** switches between Intercept and free flight.
+Catch the drone by flying within 10 m of it. The clock starts with your first movement. Cut across its turns or dive toward the river to meet it on the next bend. **R** repairs the suit and retries from the current start. **J** cycles through Intercept, Checkpoints and free flight.
 
-Hold W for thrust and steer with the mouse. Release W to brake, settle into powered hover and recharge. A tapped burst carries you for 0.4 seconds before the jets catch you. Hold C for a steep dive, then release it and aim up to spend speed on altitude. Fast turns need more room. A and D fire lateral jets, Space climbs, S brakes and X holds a powered hover. Tap Shift for an impulse or hold it for sustained boost. Overheating cuts boost until heat falls to 35%. An empty battery disables powered flight until it recharges to 18%. Without power you fall. The prototype uses Swingverse’s gravity of 23.5 m/s² and its 2.15× dive multiplier.
+In Checkpoints, leave the summit roof to start the clock. Fly through all 24 Summit Run checkpoints in order. Pass under the rail deck, turn right along the river and thread the three staggered openings in the waterfront tunnel. Follow the pipes through the gantry and both factory doors. Cross each opening inside the sphere. The bright sphere is next and the faint one previews the following turn. The green sphere finishes the run. **R** restarts. Split differences compare against your fastest completed flight in this browser.
 
-Press **T** to adjust body follow-through and separate hover, cruise and boost jet power. You can also tune gravity, lift speed, drag, turning force, thrust, battery, heat, drone speed and catch radius. Changes survive a retry and reset on reload. F fires the palm blast in either mode. The drone is a proximity target and takes no damage.
+Hold W to fly forward or S to fly backward. Steer with the mouse. Release either key to brake and settle into powered hover. A tapped burst carries you for 0.4 seconds before the jets catch you. Hold C for a steep dive, then release it and aim up to spend speed on altitude. Fast turns need more room. A and D fire lateral jets, Space climbs and X holds a powered hover. Tap Shift for an impulse or hold it for sustained boost.
+
+Press **L** or use **T → Difficulty** to change levels and restart. Easy has unlimited boost. Medium is the default and adds heat. Hard adds battery drain and recharge. Checkpoint records are separate for each level. Overheating cuts boost until heat falls to 35%. An empty battery disables powered flight until it recharges to 18%. Without power you fall. The prototype uses Swingverse’s gravity of 23.5 m/s² and its 2.15× dive multiplier.
+
+**Free fall.** Hold V or the right mouse button to cut all thrusters at any speed, even while hovering. Gravity pulls you down while you keep your existing momentum. Release with no movement keys held to brake and hover. Hold W as you release to redirect toward the camera. Under **T**, adjust free fall pitch, arm spread, thrust recovery turn rate and speed loss per 90°.
+
+Press **T** to adjust body follow-through and separate hover, cruise and boost jet power. You can also tune gravity, lift speed, drag, turning force, thrust, battery, heat, drone speed and catch radius. Changes survive a retry and reset on reload. Left-click or press F to spin once around the suit’s long axis in either mode. The camera and flight path stay steady. Adjust the duration under T → Spin. The drone is a proximity target and takes no damage.
+
+### Momentum challenges
+
+Pass within 4 m of a solid at 26 m/s or faster. Stay close for at least 2 m and exit cleanly to earn a near miss. Each pass removes up to 18 percentage points of heat and restores up to 18 points of battery on levels that use them. Easy counts passes. Spin as you resume forward thrust after free fall to retain more speed. Mid-spin, glancing hits do 70% less damage.
+
+An impact above 10 m/s damages the pack according to the speed into the surface. Thrust and turning weaken as damage rises. At 60% the back jet shuts down and catches fire. At 100% it explodes once. The remaining jets provide 42% forward and boost thrust. Press **R** to repair and restart. **T** adjusts damage, near misses, spin protection and sound volume.
+
+### Course maker
+
+Use **J** to choose Checkpoints or Intercept, then **P** to edit. The [maker](maker/maker.js) adapts Swingverse’s course editor from upstream revision `e9239ac`. The browser keeps a separate draft and active route for each mode.
+
+1. Fly with **WASD**, **Space** and **C**. Hold **Shift** for speed. Look with the arrow keys or click to capture the mouse.
+2. Press **E** to set your starting position. Fly at least 30 m away and press **E** again to place an orb. Place up to 30. **Backspace** removes the last one.
+3. Press **Enter** to fly the course. Checkpoints follows the numbered orbs in order. Intercept needs at least three orbs. The drone loops through them and you win by catching it.
+4. **P** reopens the draft. **Use default** restores the built-in route and keeps your draft. **Esc** leaves without activating your edits.
 
 ### Classic
 
@@ -28,9 +49,9 @@ Classic has unlimited energy.
 | Space / C | Climb / descend |
 | Shift + Space | Launch vertically. Steer with WASD. Release Space to transition into forward cruise, or release both keys to hover. |
 | Shift | Tap for a directional burst or hold for fast cruise. A launch from hover starts with a knee lift. |
-| Click (pointer locked) or F | Palm blast where the view points: the right arm aims, a beam runs to the first building or the blast range |
+| Left click or F | Spin 360°. A second tap queues another turn. |
 | R | Back to the summit |
-| T | Debug panel: flight, burst, blast, camera, body, jet and suit constants |
+| T | Debug panel: flight, burst, spin, camera, body, jet and suit constants |
 
 [motion.js](motion.js) drives the windup, dash, turn, dive and air brake. The default windup lasts 0.22 seconds, and the brake lasts 0.68 seconds. Releasing the controls opens the arms and brings the feet forward. The mouse controls the view independently of the direction of travel. The camera rolls with a bank and moves closer as the suit settles. T opens live controls for the timing, knee lift, lean, camera follow and trail duration.
 

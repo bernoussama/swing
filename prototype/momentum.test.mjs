@@ -1,7 +1,21 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Vector3} from 'three'
-import {accelerate, momentumDefaults as k, ready, tuning} from './momentum.js'
+import {accelerate, levels, momentumDefaults, ready, tuning} from './momentum.js'
+
+const k = {...momentumDefaults, battery:true}
+
+test('battery is off by default and disabling it immediately restores thrust', () => {
+  assert.equal(momentumDefaults.battery, false)
+  const m = fresh(new Vector3(), {energy:0, empty:true})
+  accelerate(m, 1/60, {dash:new Vector3(0,0,-1)}, momentumDefaults)
+  assert.ok(m.fired && !m.empty && m.heat > 0)
+  fly(m, 30, {z:1}, {settings:momentumDefaults})
+  assert.equal(m.energy, 1)
+  assert.equal(m.phase, 'Cruise')
+  fly(m, 1, {z:1})
+  assert.ok(m.energy < 1)
+})
 
 // fresh: already flying. rest: first frame after spawn, no jet has fired yet.
 const fresh = (velocity = new Vector3(), patch = {}) =>
@@ -34,8 +48,8 @@ test('W launch from a roof holds altitude while visibly powered at low speed', (
   // roof while it is still too slow for lift; the jets carry it instead.
   for (const pitch of [0, -0.05, -0.2, -0.4]) {
     const m = rest()
-    const flight = fly(m, 1, {z: 1, pitch})
-    assert.ok(m.velocity.z < -8, `forward at pitch ${pitch}: ${m.velocity.z}`)
+    const flight = fly(m, 0.5, {z: 1, pitch})
+    assert.ok(-m.velocity.z >= 17 && -m.velocity.z < k.stall, `forward at pitch ${pitch}: ${m.velocity.z}`)
     assert.ok(m.velocity.y > -1e-6 && flight.y > -1e-6, `no initial fall at pitch ${pitch}`)
     assert.equal(m.phase, 'Cruise')
     assert.ok(m.thrust > 0, `powered at pitch ${pitch}: ${m.thrust}`)
@@ -56,7 +70,7 @@ test('W launch from a roof holds altitude while visibly powered at low speed', (
   assert.equal(fast.phase, 'Cruise')
 })
 
-test('low speed control: thrusters turn, strafe and brake; release auto-hovers', () => {
+test('low speed control: thrusters turn, strafe and reverse; release auto-hovers', () => {
   // Three m/s is far below stall, yet thrusting toward the aim turns quickly.
   const slow = fresh(new Vector3(0, 0, -3))
   fly(slow, 0.3, {z: 1, yaw: Math.PI / 2})
@@ -67,15 +81,21 @@ test('low speed control: thrusters turn, strafe and brake; release auto-hovers',
   assert.ok(strafe.velocity.x > 5 && Math.abs(s.y) < 1e-6)
   assert.equal(strafe.phase, 'Strafe')
   assert.ok(strafe.thrust > 0)
-  // Braking from rest holds altitude and is visibly powered.
-  const brake = rest()
-  const b = fly(brake, 0.5, {z: -1})
-  assert.equal(brake.phase, 'Brake')
-  assert.ok(brake.velocity.length() < 1e-6 && Math.abs(b.y) < 1e-6)
-  assert.ok(brake.thrust > 0)
+  // S mirrors W, including thrust, energy use and boost.
+  for(const boost of [false,true]){
+    const forward=rest(), backward=rest()
+    const yaw=.6
+    const a=fly(forward,1,{z:1,yaw,boost})
+    const b=fly(backward,1,{z:-1,yaw,boost})
+    assert.equal(backward.phase,boost?'Boost':'Reverse')
+    assert.ok(b.z>0 && Math.abs(b.y)<1e-6)
+    assert.ok(Math.hypot(a.x+b.x,a.z+b.z)<1e-6)
+    assert.equal(backward.thrust,forward.thrust)
+    assert.ok(Math.abs(backward.energy-forward.energy)<1e-9)
+  }
   // Releasing a slow launch no longer stalls: it brakes, then hovers.
   const drift = rest()
-  fly(drift, 0.4, {z: 1})
+  fly(drift, 0.05, {z: 1})
   assert.equal(drift.phase, 'Cruise')
   assert.ok(drift.velocity.length() > 2)
   accelerate(drift, 1 / 60, {}, k)
@@ -88,7 +108,7 @@ test('low speed control: thrusters turn, strafe and brake; release auto-hovers',
 })
 
 test('turning is speed dependent: capped below stall, wider when fast', () => {
-  const settings = {...k, gravity: 0, drive: 0}
+  const settings = {...k, gravity: 0, drive: 0, pickup: 0}
   const rate = (input, speed) => {
     const m = fresh(new Vector3(0, 0, -speed))
     fly(m, 0.05, {yaw: Math.PI / 2, ...input}, {dt: 1 / 120, settings})
@@ -134,10 +154,22 @@ test('dive steepens and gains speed, then climb or a pulled-up view recovers', (
   assert.ok(p.velocity.y > 10, `pitch pull-up ${p.velocity.y}`)
 })
 
-test('brake sheds speed without losing altitude; release auto-brakes too', () => {
+test('W and S reverse along the same line without looping or losing altitude',()=>{
+  const m=fresh(new Vector3(0,0,-40))
+  for(const z of [-1,1]){
+    fly(m,.12,{z})
+    assert.equal(m.phase,'Brake')
+    assert.ok(m.velocity.z*z>0)
+    fly(m,.88,{z})
+    assert.ok(m.velocity.z*z< -10)
+    assert.ok(Math.hypot(m.velocity.x,m.velocity.y)<1e-8)
+  }
+})
+
+test('X sheds speed without losing altitude; release auto-brakes too', () => {
   const fast = fresh(new Vector3(0, 0, -40))
-  const b = fly(fast, 0.6, {z: -1})
-  assert.equal(fast.phase, 'Brake')
+  const b = fly(fast, 0.6, {hover: true})
+  assert.equal(fast.phase, 'Hover')
   assert.ok(Math.abs(b.y) < 1e-6, `altitude held: ${b.y}`)
   assert.ok(fast.velocity.length() < 10, `braked: ${fast.velocity.length()}`)
   assert.ok(fast.velocity.z < 0, 'brake never reverses')
@@ -154,13 +186,13 @@ test('brake sheds speed without losing altitude; release auto-brakes too', () =>
   assert.equal(coast.phase, 'Hover')
   assert.ok(coast.velocity.length() < 0.3, `caught: ${coast.velocity.length()}`)
   const both = fresh(new Vector3(0, 0, -40))
-  fly(both, 0.6, {z: -1, boost: true})
+  fly(both, 0.6, {hover: true, boost: true})
   assert.ok(Math.abs(both.velocity.length() - fast.velocity.length()) < 1e-9)
   assert.equal(both.heat, 0)
   // A fall under brake slows fast and never accelerates downward.
   const falling = fresh(new Vector3(0, -10, 0))
-  fly(falling, 0.5, {z: -1})
-  assert.equal(falling.phase, 'Brake')
+  fly(falling, 0.5, {hover: true})
+  assert.equal(falling.phase, 'Hover')
   assert.ok(falling.velocity.y > -3.5 && falling.velocity.y > -10, String(falling.velocity.y))
 })
 
@@ -225,8 +257,7 @@ test('burst spends charge and heat once, and is refused when it cannot run', () 
     ['low charge', {energy: 0.11}, {dash: dir}, 'Hover', true],
     ['hot latch', {heat: 0.5, hot: true}, {dash: dir}, 'Hover', true],
     ['empty', {energy: 0, empty: true}, {dash: dir}, 'Stall', false],
-    ['hover', {}, {dash: dir, hover: true}, 'Hover', true],
-    ['brake', {}, {dash: dir, z: -1}, 'Brake', true]
+    ['hover', {}, {dash: dir, hover: true}, 'Hover', true]
   ]
   for (const [name, patch, input, phase, powered] of cases) {
     const s = Object.assign(fresh(), patch)
@@ -443,7 +474,7 @@ test('powered states show thrust and station-keeping never lifts off a floor', (
     [{hover: true}, 'Hover'],
     [{z: 1}, 'Cruise'],
     [{x: 1}, 'Strafe'],
-    [{z: -1}, 'Brake']
+    [{z: -1}, 'Reverse']
   ]
   for (const [input, phase] of cases) {
     const m = rest({active: true})
@@ -483,4 +514,73 @@ test('under the same W thrust, descending gains speed and pulling up spends it',
   const flat = run(0)
   assert.ok(run(-.6) > flat + 5)
   assert.ok(run(.6) < flat - 5)
+})
+
+test('drift cuts powered steering, then redirects with a speed cost', () => {
+  for (const dt of [1/30, 1/60, 1/120]) {
+    const m = fresh(new Vector3(0, 0, -60))
+    const aim = {z:1, yaw:Math.PI/2}
+    fly(m, .4, {...aim, drift:true, boost:true}, {dt})
+    assert.equal(m.phase, 'Free fall')
+    assert.equal(m.thrust, 0)
+    assert.ok(m.velocity.y < -8 && m.velocity.z < -54)
+    assert.equal(m.velocity.x, 0)
+    const before = m.velocity.length()
+    fly(m, .1, aim, {dt})
+    assert.equal(m.phase, 'Redirect')
+    assert.ok(heading(m.velocity) > .65 && heading(m.velocity) < 1.05)
+    fly(m, .15, aim, {dt})
+    assert.equal(m.phase, 'Cruise')
+    assert.ok(m.velocity.x > 40 && m.velocity.x < before * .9)
+    assert.ok(Math.abs(m.velocity.z) < .01)
+  }
+})
+
+test('cutting thrust at rest drops straight down and release catches the fall',()=>{
+  const m=rest()
+  fly(m,1,{drift:true})
+  assert.ok(m.active && m.drifting && m.velocity.y < -22)
+  assert.equal(m.thrust,0)
+  fly(m,2,{yaw:1})
+  assert.equal(m.phase,'Hover')
+  assert.equal(m.velocity.x,0)
+  assert.equal(m.velocity.z,0)
+})
+
+test('cutoff overrides steering, reverse, hover and boost even below cruising speed',()=>{
+  const m=fresh(new Vector3(),{energy:.5})
+  fly(m,.25,{drift:true,x:1,z:-1,lift:1,hover:true,boost:true,dash:new Vector3(1,0,0)})
+  assert.equal(m.thrust,0)
+  assert.ok(m.energy>.5 && !m.fired && m.velocity.y < -5)
+  assert.equal(m.velocity.x,0)
+  assert.equal(m.velocity.z,0)
+})
+
+test('slow flight enters free fall and hover cancels the exit turn', () => {
+  const m = fresh(new Vector3(0, 0, -5))
+  fly(m, .1, {drift:true})
+  assert.equal(m.drifting, true)
+  m.velocity.z = -50
+  fly(m, .2, {drift:true, yaw:1})
+  assert.equal(m.drifting, true)
+  fly(m, .2, {hover:true, yaw:1})
+  assert.equal(m.phase, 'Hover')
+  assert.equal(m.redirect, 0)
+  assert.equal(m.velocity.x, 0)
+})
+
+test('difficulty gates both the initial burst and sustained boost costs',()=>{
+  for(const [name,preset] of Object.entries(levels)){
+    const m=fresh()
+    const settings={...momentumDefaults,...preset}
+    accelerate(m,1/60,{dash:new Vector3(0,0,-1)},settings)
+    assert.equal(m.heat>0,name!=='Easy')
+    assert.equal(m.energy<1,name==='Hard')
+    fly(m,3.5,{z:1,boost:true},{settings})
+    assert.equal(m.hot,name!=='Easy')
+    assert.equal(m.energy<1,name==='Hard')
+    if(name==='Easy') assert.equal(m.phase,'Boost')
+    fly(m,4,{},{settings})
+    assert.equal(m.hot,false)
+  }
 })

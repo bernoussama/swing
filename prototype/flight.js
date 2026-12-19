@@ -4,10 +4,15 @@ import { city } from '../src/world.js'
 import { suit } from './suit.js'
 import { animator } from './poses.js'
 import { flightMotor, defaults as flight } from './motor.js'
-import { tuning } from './momentum.js'
+import { tuning, levels } from './momentum.js'
+import { checkpoints } from './checkpoints.js'
+import { editor } from './editor.js'
+import { works } from './works.js'
 import { intercept } from './intercept.js'
-import { movement } from './motion.js'
+import { movement, spinTime } from './motion.js'
 import { wake } from './wake.js'
+import { flightSound } from './sound.js'
+import { riskTuning } from './risk.js'
 import { effects } from './effects.js'
 import sundown from '../art/sundown.webp?url'
 import east from '../art/east.webp?url'
@@ -30,6 +35,8 @@ async function painting(url,map){
 
 // Every tunable constant: [key, label, default, min, max, step, group].
 const fields=[
+  ['volume','Flight volume',.38,0,1,.01,'Audio'],
+  ...riskTuning.map(row=>[...row,'Damage and near misses']),
   ...tuning.map(row=>[...row,'Momentum']),
   ['droneSpeed','Drone speed (m/s)',80,15,110,1,'Intercept'],
   ['capture','Catch radius (m)',10,3,25,1,'Intercept'],
@@ -45,8 +52,7 @@ const fields=[
   ['windup','Launch windup (s)',.22,.05,.45,.01,'Burst'],
   ['ringSize','Ring size (m)',2.6,.5,8,.1,'Burst'],
   ['ringLife','Ring life (s)',.38,.1,3,.02,'Burst'],
-  ['range','Blast range (m)',120,20,400,5,'Blast'],
-  ['aimHold','Blast arm hold (s)',.35,.1,1,.05,'Blast'],
+  ['spinTime','Spin duration (s)',spinTime,.2,1.6,.05,'Spin'],
   ['distance','Hover distance',3.9,2,16,.1,'Camera'],
   ['chase','Cruise distance',6.3,3,13,.1,'Camera'],
   ['height','Height',.52,-1,4,.05,'Camera'],
@@ -65,6 +71,8 @@ const fields=[
   ['reach','Outside arm (°)',51,0,70,1,'Body'],
   ['bank','Bank angle',46,0,70,1,'Body'],
   ['turn','Body turn rate',10,1,20,.5,'Body'],
+  ['fallLean','Free fall pitch (°)',68,35,90,1,'Body'],
+  ['fallSpread','Free fall arm spread (°)',64,30,85,1,'Body'],
   ['cruiseLean','Cruise pitch (°)',30,10,85,1,'Body'],
   ['boost','Boost pitch',86,35,100,1,'Body'],
   ['dive','Dive pitch',145,100,180,1,'Body'],
@@ -109,45 +117,82 @@ for(const [key,title,value,min,max,step,section] of fields){
   slider.oninput()
   find('form').append(label)
 }
+const level=find('select[name=level]')
+function difficulty(){
+  Object.assign(settings,levels[level.value])
+  find('#level').textContent='L · '+level.value
+  for(const name of ['capacity','regen','heating','cooling']){
+    const enabled=name==='capacity'||name==='regen'?settings.battery:settings.heatEnabled
+    find('form').elements[name].parentElement.hidden=!enabled
+  }
+}
+difficulty()
+level.onchange=()=>{level.blur();difficulty();restart()}
+find('#level').onclick=()=>{
+  level.selectedIndex=(level.selectedIndex+1)%level.length
+  level.onchange()
+}
 find('#defaults').onclick=()=>{
+  const prior=level.value
   find('form').reset()
   for(const slider of find('form').elements) slider.oninput?.()
+  if(prior!==level.value) level.onchange()
 }
 const panel=find('#panel')
 function toggle(){
   panel.hidden=!panel.hidden
-  if(!panel.hidden) document.exitPointerLock?.()
+  if(!panel.hidden){
+    cancelDrift()
+    document.exitPointerLock?.()
+  }
 }
 find('#close').onclick=toggle
 
 // Keyboard and mouse. The view turns with pointer lock, or by dragging.
+const sound=flightSound()
+addEventListener('pointerdown',sound.unlock)
+addEventListener('keydown',sound.unlock)
+document.addEventListener('visibilitychange',()=>{if(document.hidden) sound.quiet()})
 const held=new Set()
-let momentum=true, mission=true
+const missions=['Intercept','Checkpoints','Free flight']
+let momentum=true, mission=missions[0]
 const classicKeys=find('#keys').textContent
 function controls(){
   find('#switch').textContent=momentum?'M · Momentum':'M · Classic'
-  find('#mission').hidden=!momentum
-  find('#mission').textContent=mission?'J · Intercept':'J · Free flight'
+  find('#difficulty').hidden=find('#level').hidden=find('#mission').hidden=!momentum
+  find('#mission').textContent='J · '+mission
   find('#keys').textContent=momentum?
-    'Mouse steer · W thrust · Release to hover · A/D strafe · S brake · Space climb · C dive · X hover · Shift burst / boost · F blast · R retry':classicKeys
-  hunt.reset(momentum&&mission)
+    'W thrust · Hold right mouse / V to cut thrust · A/D strafe · S reverse · Space climb · C dive · X hover · Shift burst / boost · Click / F spin · R retry':classicKeys
+  find('#edit').hidden=!momentum
+  const made=momentum&&edit.path(mission)
+  hunt.reset(momentum&&mission==='Intercept',mission==='Intercept'?made:null)
+  race.reset(momentum&&mission==='Checkpoints',level.value,made)
 }
-let yaw=0, pitch=0, dragging=false, shiftAt=-1e9, blasts=0, motion
+let cancelExit=false
+function cancelDrift(){
+  held.delete('MouseRight')
+  held.delete('KeyV')
+  cancelExit=true
+}
+let yaw=0, pitch=0, dragging=false, shiftAt=-1e9, motion
 addEventListener('keydown',e=>{
   // A focused slider keeps its own arrow keys. Every other key flies.
+  if(e.target===level) return
   if(e.target.tagName==='INPUT'){
     if(/^(Arrow|Home|End|Page)/.test(e.code)) return
     e.target.blur()
   }
   const key=e.code
-  if(!motion) return
+  if(!motion||edit.active) return
   if(/^Shift/.test(key)&&!e.repeat){
     shiftAt=performance.now()
     motion.prepare(read())
   }
   if(key==='KeyM'&&!e.repeat) find('#switch').click()
+  if(key==='KeyP'&&momentum&&!e.repeat) return find('#edit').click()
+  if(key==='KeyL'&&momentum&&!e.repeat) find('#level').click()
   if(key==='KeyJ'&&momentum&&!e.repeat) find('#mission').click()
-  if(key==='KeyF'&&!e.repeat) blasts++
+  if(key==='KeyF'&&!e.repeat) motion.spin()
   if(key==='KeyT'&&!e.repeat) toggle()
   if(key==='KeyR'&&!e.repeat) restart()
   held.add(key)
@@ -156,14 +201,21 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>held.delete(e.code))
 addEventListener('blur',()=>{
   held.clear()
+  cancelDrift()
   motion?.cancel()
   dragging=false
 })
-// With the pointer locked a click fires the palm blast; otherwise it locks the pointer.
+// The first left click also captures the mouse for steering.
+canvas.addEventListener('contextmenu',e=>e.preventDefault())
+addEventListener('mouseup',e=>{if(e.button===2) held.delete('MouseRight')})
+document.addEventListener('pointerlockchange',()=>{
+  if(!document.pointerLockElement) cancelDrift()
+})
 canvas.addEventListener('mousedown',e=>{
-  if(e.button!==0) return
-  if(document.pointerLockElement===canvas) blasts++
-  else if(panel.hidden) canvas.requestPointerLock?.()
+  if(e.button===2&&momentum&&panel.hidden) held.add('MouseRight')
+  if(e.button!==0||!panel.hidden||!motion) return
+  motion.spin()
+  if(document.pointerLockElement!==canvas) canvas.requestPointerLock?.()
 })
 canvas.addEventListener('pointerdown',()=>{dragging=true})
 addEventListener('pointerup',()=>{dragging=false})
@@ -175,6 +227,7 @@ addEventListener('mousemove',e=>{
 const axis=(plus,minus)=>(held.has(plus)?1:0)-(held.has(minus)?1:0)
 function read(){
   return {
+    drift:momentum&&(held.has('MouseRight')||held.has('KeyV')),cancelDrift:cancelExit,
     momentum, hover:momentum&&held.has('KeyX'),
     x:axis('KeyD','KeyA'), z:axis('KeyW','KeyS'),
     lift:(held.has('Space')?1:0)-(held.has('KeyC')||held.has('ControlLeft')?1:0),
@@ -195,6 +248,7 @@ await city(ctx,async n=>{
   progress(.9*n)
   if(n===1) await paintings
 })
+works(ctx)
 const motor=flightMotor(ctx)
 const {u,scene,camera}=ctx
 
@@ -203,15 +257,19 @@ const carrier=new T.Group()
 scene.add(carrier)
 const rig=await suit(scene,u)
 carrier.add(rig.root)
+const race=checkpoints(ctx,motor)
 const hunt=intercept(scene,rig,motor,settings)
 find('#switch').onclick=()=>{momentum=!momentum;restart()}
-find('#mission').onclick=()=>{mission=!mission;restart()}
+find('#mission').onclick=()=>{mission=missions[(missions.indexOf(mission)+1)%missions.length];restart()}
 find('#tune').onclick=toggle
-controls()
 // The animator reads `look`: the tuned settings with jet length following thrust.
 const look={...settings}
 const pose=animator(rig,look)
 const fx=effects(scene)
+const packBone=rig.table.bones[rig.table.index.spine_03]
+const origin=rig.table.joint('spine_03')
+const packOffset=new T.Vector3(0,(1320-origin.y)*.001,(-164-origin.z)*.001)
+const packPoint=new T.Vector3()
 const trails=wake(scene), nozzles=[new T.Vector3(),new T.Vector3()]
 
 // What the renderer and the city's effects read about the player.
@@ -223,60 +281,68 @@ ctx.look.auto(false)
 ctx.actor=actor
 ctx.action=action
 motion=movement(motor,settings)
+const edit=editor(ctx,motor,actor,(p,heading,dt,first)=>{
+  carrier.position.copy(p).y+=1
+  carrier.rotation.set(0,Math.PI+heading,0)
+  Object.assign(look,settings)
+  pose('Hover',t,dt,first,{pitch:0,speed:0})
+},name=>{mission=name;restart()})
+find('#edit').onclick=()=>{
+  held.clear()
+  panel.hidden=true
+  document.exitPointerLock?.()
+  hunt.reset(false)
+  race.reset(false)
+  fx.reset()
+  trails.reset()
+  sound.quiet()
+  edit.open(mission==='Intercept'?'Intercept':'Checkpoints',yaw,pitch)
+}
 ctx.prime()
 progress(1)
 loading.hidden=true
 
 const target=new T.Vector3(), desired=new T.Vector3(), view=new T.Vector3()
 let t=0, previous=performance.now(), mode='Hover', fps=60
-let aimAge=Infinity, kick=0, chase=0, fresh=true
+let kick=0, chase=0, fresh=true
 const sole=new T.Vector3()
-const aim=new T.Vector3(), aimFrom=new T.Vector3(), mid=new T.Vector3()
+const down=new T.Vector3(0,-1,0), mid=new T.Vector3()
 function restart(){
   motor.reset()
+  const made=momentum&&edit.path(mission)
+  if(made) motor.position.copy(made.start)
+  carrier.position.copy(motor.position)
   controls()
   trails.reset()
   fx.reset()
   ctx.look.cut()
   motion=movement(motor,settings)
-  yaw=0;pitch=0;aimAge=Infinity;kick=0;blasts=0;chase=0;fresh=true
+  yaw=0;pitch=0;kick=0;chase=0;fresh=true
+  if(made){
+    const first=made.orbs[0], p=motor.position
+    yaw=Math.atan2(first.x-p.x,p.z-first.z)
+    pitch=T.MathUtils.clamp(Math.atan2(first.y-p.y,Math.hypot(first.x-p.x,first.z-p.z)),-1.4,1.4)
+  }else if(momentum&&mission==='Checkpoints'){
+    const first=race.target
+    yaw=Math.atan2(first.x-motor.position.x,motor.position.z-first.z)
+    pitch=-1.12
+  }
   held.clear()
 }
 
-// Aim one arm at a world point: upper arm and forearm straight along the
-// aim, the palm facing it with the fingers up. Uses the animator's rest
-// frames (limb.rest), in the same root-space convention as poses.js.
-const down=new T.Vector3(0,-1,0), q=new T.Quaternion(), rootQ=new T.Quaternion()
-const basis=new T.Matrix4(), bx=new T.Vector3(), by=new T.Vector3(), bz=new T.Vector3()
-function point(limb,at,weight){
-  if(weight<=0) return
-  const {arm,elbow,hand,rest}=limb
-  rig.root.getWorldQuaternion(rootQ).invert()
-  arm.getWorldPosition(bx)
-  const dir=at.clone().sub(bx).normalize().applyQuaternion(rootQ)
-  const upper=new T.Quaternion().setFromUnitVectors(down,dir)
-  // Palm frame: -Y (palm normal) to the target, +Z (fingers) up.
-  by.copy(dir).negate()
-  bz.set(0,1,0).applyQuaternion(rootQ).addScaledVector(dir,-bz.dot(dir)).normalize()
-  bx.crossVectors(by,bz)
-  const palm=new T.Quaternion().setFromRotationMatrix(basis.makeBasis(bx,by,bz)).multiply(rest.hand)
-  const fore=upper.clone().multiply(rest.elbow)
-  q.copy(upper).multiply(rest.arm)
-  arm.quaternion.slerp(q,weight)
-  q.copy(arm.quaternion).invert().multiply(fore)
-  elbow.quaternion.slerp(q,weight)
-  q.copy(fore).invert().multiply(palm)
-  hand.quaternion.slerp(q,weight)
-}
-
 const readout=find('#readout')
-function show(move){
+function show(input,move){
   const v=motor.travel
   const percent=n=>Math.round(n*100)+'%'
   readout.innerHTML=(momentum?[
     ['Flight',mode],['Speed',v.length().toFixed(1)+' m/s'],
-    ['Vertical',v.y.toFixed(1)+' m/s'],['Battery',motor.empty?'Charging':percent(motor.energy)],
-    ['Heat',motor.hot?'Cooling':percent(motor.heat)]
+    ['Vertical',v.y.toFixed(1)+' m/s'],
+    ['Damage',move.risk.damage===1?'Pack offline':percent(move.risk.damage)+(move.risk.burning?' · FIRE':'')],
+    ...(move.risk.passes?[['Near misses',move.risk.passes]]:[]),
+    ...(move.risk.event&&move.risk.age<1.1?[[move.risk.event,move.risk.event==='Near miss'&&move.risk.saved?'+'+move.risk.saved+'%':'']]:[]),
+    ...(motor.drifting?[['Thrusters','Off']]:[]),
+    ...(settings.battery?[['Battery',motor.empty?'Charging':percent(motor.energy)]]:[]),
+    ...(settings.heatEnabled?[['Heat',motor.hot?'Cooling':percent(motor.heat)]]:[])
   ]:[
     ['Mode',mode],['Speed',v.length().toFixed(1)+' m/s'],['Level',Math.hypot(v.x,v.z).toFixed(1)+' m/s'],
     ['Vertical',v.y.toFixed(1)+' m/s'],['Altitude',(motor.position.y+19.2-.9).toFixed(1)+' m'],
@@ -289,10 +355,12 @@ function frame(now){
   const dt=Math.min(.1,(now-previous)/1000)
   previous=now
   if(!dt) return
+  if(edit.active) return edit.frame(dt)
   t+=dt
   fps+=(1/dt-fps)*.05
   const input=read()
   const move=motion.step(dt,input)
+  cancelExit=false
   const changed=move.mode!==mode
   if(changed) action.age=0
   mode=move.mode
@@ -311,15 +379,15 @@ function frame(now){
   move.articulation=settings.articulation
   const firing=move.burstAge<.4
   const boosting=momentum?motor.phase==='Boost':input.boost&&mode!=='Windup'
-  const powered=motor.thrust>0||firing
+  const powered=!motor.drifting&&(motor.thrust>0||firing)
   const jet=!powered?0:boosting||firing?settings.boostJet:
-    input.z>0||input.x||input.lift>0?settings.cruiseJet:settings.idleJet
+    input.z||input.x||input.lift>0?settings.cruiseJet:settings.idleJet
   Object.assign(look,settings,{power:settings.power*jet})
+  if(move.risk.burning||move.risk.damage===1) look.pack=0
   const pace=Math.min(1,motor.travel.length()/settings.boostSpeed)
   move.speed=pace
   move.glow=settings.glow
   const base=mode==='Land'?'Land':move.prone>.38?'Boost':'Hover'
-  move.aiming=blasts>0||aimAge<settings.aimHold
   pose(base,t,dt,fresh||changed&&base==='Land',move)
   // Keep the helmet and hands clear while the long flight silhouette folds
   // into the upright collision cylinder. The motor retains the slide path.
@@ -350,7 +418,7 @@ function frame(now){
   const distance=T.MathUtils.lerp(followDistance,settings.riseDistance,move.rise)
   target.copy(motor.position).y+=settings.height*(.12+.38*chase)-.51*move.rise
   // Keep the sightline to the drone clear of the helmet and backpack.
-  if(momentum&&mission){
+  if(momentum&&mission!=='Free flight'){
     const offset=distance*.17
     target.x+=offset*Math.cos(heading)
     target.z+=offset*Math.sin(heading)
@@ -365,16 +433,6 @@ function frame(now){
     camera.rotateX(.047*kick*Math.cos(move.hitAge*38))
     camera.rotateZ(.024*kick*Math.sin(move.hitAge*43))
   }
-  carrier.updateMatrixWorld(true)
-  aimAge+=dt
-  if(blasts>0){
-    blasts=0
-    aimAge=0
-    camera.getWorldDirection(view)
-    const far=motor.reach(camera.position,view,settings.range)
-    aim.copy(camera.position).addScaledVector(view,far)
-  }
-  if(aimAge<settings.aimHold) point(rig.limbs[0],aim,1-Math.max(0,aimAge/settings.aimHold-.7)/.3)
   // Joint positions for the river reflection and contact shading.
   carrier.updateMatrixWorld(true)
   rig.limbs.forEach(({hand,boot},i)=>{
@@ -402,19 +460,19 @@ function frame(now){
     mid.lerpVectors(actor.feet[0],actor.feet[1],.5)
     fx.ring(mid,move.dash,settings.ringSize,settings.ringLife,carrier)
   }
-  if(aimAge===0){
-    rig.limbs[0].palm.getWorldPosition(aimFrom)
-    fx.beam(aimFrom,aim)
-  }
-  const emission=settings.trail>0?T.MathUtils.smoothstep(pace,.27,.95)*settings.power:0
+  const emission=!motor.drifting&&settings.trail>0?T.MathUtils.smoothstep(pace,.27,.95)*settings.power:0
   trails.step(dt,nozzles,emission,settings.trail,move)
+  fx.pack(packBone.localToWorld(packPoint.copy(packOffset)),motor.travel,move.risk,dt)
+  sound.step(move,motor,settings.volume)
   fx.step(dt)
   u.focus.value=camera.position.distanceTo(motor.position)
   u.vision.value=pace
   u.wind.value=Math.min(1,.5+.3*u.vision.value)
 
-  hunt.step(dt,camera)
+  if(momentum&&mission==='Checkpoints') race.step(dt,camera)
+  else hunt.step(dt,camera)
   ctx.render(t,dt,motor.position,actor)
-  show(move)
+  show(input,move)
 }
+restart()
 requestAnimationFrame(frame)

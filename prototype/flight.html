@@ -10,14 +10,17 @@
 <body>
 <canvas id="scene" aria-label="Flight playground. Click to steer with the mouse."></canvas>
 <div id="loading"><span>Building the city</span><b>0%</b></div>
-<nav><button id="switch"></button><button id="mission"></button><button id="tune">T · Debug</button></nav>
+<nav><button id="switch"></button><button id="mission"></button><button id="level" title="Change difficulty and restart"></button><button id="edit" title="Edit the course or drone path">P · Edit</button><button id="tune">T · Debug</button></nav>
 <div id="objective" hidden></div>
 <div id="marker" hidden><span></span></div>
 <section id="readout" aria-live="off"></section>
-<p id="keys">WASD move · Mouse look · Space up · Shift + Space launch · C down · Shift tap burst / hold cruise · Click or F blast · R reset · T debug</p>
+<p id="keys">WASD move · Mouse look · Space up · Shift + Space launch · C down · Shift tap burst / hold cruise · Click or F spin · R reset · T debug</p>
 <aside id="panel" hidden>
   <div class="row"><strong>Debug</strong><button id="close" aria-label="Close debug">×</button></div>
-  <form></form>
+  <form><label id="difficulty">Difficulty · restarts flight
+    <select name="level"><option>Easy</option><option selected>Medium</option><option>Hard</option></select>
+    <small>Easy · unlimited boost<br>Medium · heat and cooling<br>Hard · heat and battery</small>
+  </label></form>
   <button id="defaults">Restore defaults</button>
 </aside>
 <script type="module" src="./flight.js"></script>

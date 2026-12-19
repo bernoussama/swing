@@ -25,42 +25,14 @@ export function animator(rig, settings) {
   let elapsed = 0
   const air = { touchdown: Infinity }
   const vTmp = V(0, 0, 0)
-  // Upstream freeFlight/coast call arm poses that can sit on the far side of
-  // the fitted pose (for example an overhead reach over a tucked, swept-back
-  // Boost shoulder). Blending local quaternions through ~180 degrees crosses
-  // the shortest-path boundary and flips the arm. Ease the upstream arm layer
-  // out continuously as its local joint distance grows: full upstream arms
-  // within 96 degrees, fading to the fitted base arms by 144 degrees. Spine,
-  // pelvis and legs always keep the upstream layer.
-  const armChains = { l: [], r: [] }
-  for (const bone of table.bones) {
-    if (!/^(shoulder|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(bone.name)) continue
-    if (bone.name.endsWith('_l')) armChains.l.push(bone)
-    else if (bone.name.endsWith('_r')) armChains.r.push(bone)
-  }
-  const safeArmLow = rad(96), safeArmHigh = rad(144)
-  const armTarget = new Quaternion()
-  function guardedOverlay(weight, draw, layerArms = true) {
-    const base = { l: armChains.l.map(b => b.quaternion.clone()), r: armChains.r.map(b => b.quaternion.clone()) }
-    solver.overlay(weight, () => {
-      draw()
-      for (const side of ['l', 'r']) {
-        const chain = armChains[side], rest = base[side]
-        if (!layerArms) {
-          for (let i = 0; i < chain.length; i++) chain[i].quaternion.copy(rest[i])
-          continue
-        }
-        let worst = 0
-        for (let i = 0; i < chain.length; i++) worst = Math.max(worst, chain[i].quaternion.angleTo(rest[i]))
-        const keep = smooth(safeArmHigh, safeArmLow, worst)
-        if (keep >= 1 - 1e-6) continue
-        for (let i = 0; i < chain.length; i++) {
-          if (keep <= 1e-6) { chain[i].quaternion.copy(rest[i]); continue }
-          armTarget.copy(chain[i].quaternion)
-          chain[i].quaternion.copy(rest[i]).slerp(armTarget, keep)
-        }
-      }
-    })
+  // Keep the thrusting arms through upstream release poses, which
+  // otherwise reach for the next swing and pull the palms off the jets.
+  const arms = table.bones.filter(b => /^(shoulder|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(b.name))
+  const savedArms = arms.map(() => new Quaternion())
+  function guardedOverlay(weight, draw) {
+    arms.forEach((bone, i) => savedArms[i].copy(bone.quaternion))
+    solver.overlay(weight, draw)
+    arms.forEach((bone, i) => bone.quaternion.copy(savedArms[i]))
   }
   const state = {
     init: false,
@@ -197,7 +169,7 @@ export function animator(rig, settings) {
     // The motor already shapes windup/verticalLoad as eased ramps. Ease the
     // combined tuck load on top (fast attack, softer release) so a canceled or
     // non-firing Shift cannot snap the knees back in one frame.
-    const preNow = max(loadIn, vertIn)
+    const preNow = max(loadIn, vertIn, flight?.spinWindup ?? 0)
     const justReset = !state.init || (inFlight && restart)
     if (justReset) {
       state.init = true
@@ -218,7 +190,7 @@ export function animator(rig, settings) {
     // Detect a new launch from burstAge resetting; the overlay style/side is
     // latched once per burst so nothing changes mid-recovery.
     const prevVert = state.verticalMemory
-    const burstRaw = flight?.burstAge
+    const burstRaw = min(flight?.burstAge ?? Infinity, flight?.spinBurstAge ?? Infinity)
     const burstAge = Number.isFinite(burstRaw) ? Math.max(0, burstRaw) : Infinity
     const isBurst = Number.isFinite(burstAge)
     if (isBurst && (!state.burstActive || burstAge < state.burstAge - .05)) {
@@ -295,14 +267,23 @@ export function animator(rig, settings) {
     // Torso: hips counter-bank against the chest and lag the turn, while the
     // spine_01/02/03 chain shares the twist and the neck takes the larger
     // share of the gaze lead.
+    // On power loss the arms catch the airflow first, then the knees trail.
+    const free=(flight?.fall??0)*(1-brace)*(1-l)
+    const trail=(flight?.fallLegs??0)*(1-brace)*(1-l)
+    // Lead with the shoulders, draw the limbs in, then open for the catch.
+    const spin=flight?.turn??1
+    // Preserve the combined Shift + spin pose when the real jets are firing.
+    const soloSpin=flight?.spinWindup>0||Number.isFinite(flight?.spinBurstAge)
+    const wrap=soloSpin?0:smooth(0,.32,spin)*(1-smooth(.62,1,spin))*(1-brace)*(1-l)
+    const twistLead=spin<1?sin(2*PI*spin)*(1-brace)*(1-l):0
     const chestRoll = clamp(state.chestBank * (.20 + .12 * rise) * art, -24, 24)
     const hipRoll = clamp(-state.hipBank * (S.hipLag ?? .56) * (.42 + .52 * rise) * art, -36, 36)
     const hipPitch = clamp(pick(1.4, -1.8, .5) - .8 * rise + tuck * 6 + brace * 4 + flare * 4.5 + pulse * .25 * art, -22, 34)
     const legFrame = turn(Z, hipRoll).multiply(turn(X, hipPitch))
-    const hipYaw = clamp(state.hipTurn * 4.2 * art + state.lookHipYaw * .035 * art, -22, 22)
+    const hipYaw = clamp(-9 * twistLead + state.hipTurn * 4.2 * art + state.lookHipYaw * .035 * art, -22, 22)
     const hipGoal = legFrame.clone().multiply(turn(Y, hipYaw))
-    const chestPitch = clamp(pick(2.2, -5.5, -3.5) - 3.2 * rise - 11 * flare + 18 * brace + 8.5 * tuck - state.lookSlowPitch * .07 * art - .85 * pulse * art, -30, 58)
-    const chestYaw = clamp(-(state.chestTurn * 6.5 + state.lookSlowYaw * .14) * art, -26, 26)
+    const chestPitch = clamp(pick(2.2, -5.5, -3.5) - free*8 - 3.2 * rise - 11 * flare + 18 * brace + 8.5 * tuck - state.lookSlowPitch * .07 * art - .85 * pulse * art, -30, 58)
+    const chestYaw = clamp(18 * twistLead - (state.chestTurn * 6.5 + state.lookSlowYaw * .14) * art, -26, 26)
     const chestGoal = turn(Z, chestRoll).multiply(turn(X, chestPitch)).multiply(turn(Y, chestYaw))
 
     const relYaw = clamp(-(state.lookFastYaw * .72 * (.55 + .45 * artSafe) + turnCmd * 8.5 * art + drift * 2.2 * art), -62, 62)
@@ -391,6 +372,13 @@ export function animator(rig, settings) {
       open -= brace * 2
       point -= brace * 10
 
+      lift = mix(lift,lead?10:-7,trail)
+      open = mix(open,16+s*3+4*outside,trail)
+      knee = mix(knee,(lead?48:29)+inside*15+4*sin(t*step-.7*s)*art,trail)
+      point = mix(point,4,trail)
+      lift = mix(lift,lead?23:-4,wrap)
+      knee = mix(knee,lead?47:14,wrap)
+      open = mix(open,5,wrap)
       lift = clamp(lift, -82, 120)
       open = clamp(open, -8, 95)
       out = clamp(out, -25, 55)
@@ -410,10 +398,10 @@ export function animator(rig, settings) {
       const slot = lead ? 1 : 0
       const outside = max(0, armTurn * s)
       const inside = max(0, -armTurn * s)
-      let lift = pick(lead ? 22 : 18, lead ? -36 : -46, lead ? -55 : -50)
-      let open = pick((S.spread ?? 27) + (lead ? 4 : 5), lead ? 20 : 17, lead ? 17 : 20)
+      let lift = pick(lead ? 4 : 2, -10, -12)
+      let open = pick((S.spread ?? 27) + (lead ? 4 : 5), 15, 14)
       let cross = pick(lead ? 4 : 6, 2, 2)
-      let bend = pick(lead ? 34 : 28, lead ? 16 : 11, lead ? 8 : 12)
+      let bend = pick(lead ? 32 : 30, 42, 44)
       let twist = pick(lead ? 16 : 12, lead ? 22 : 18, lead ? 24 : 20)
       let wrist = pick(lead ? -8 : -4, lead ? -8 : -5, lead ? -10 : -7)
       let grip = pick(lead ? .10 : .07, .06, .05)
@@ -431,7 +419,7 @@ export function animator(rig, settings) {
       twist += wHover * (lead ? 3.5 : 2.5) * sin(t * step - .6) * art
       open += wBoost * .5 * sin(t * step + .2) * art
 
-      lift -= wBoost * rush * (lead ? 7 : 10)
+      lift -= wBoost * rush * 2
       bend -= wBoost * rush * (lead ? 2 : 3)
       twist += wBoost * rush * 3 * art
       wrist -= wBoost * rush * 3 * art
@@ -448,23 +436,23 @@ export function animator(rig, settings) {
       // Shift tuck: elbows draw in, then release into the burst. In the prone
       // Boost pose the tucked hands tuck forward under the ribs instead of
       // folding inward through the hips.
-      lift += tuck * (24 + 12 * wBoost)
-      open -= tuck * (lead ? 6 : 8) * (1 - .5 * wBoost)
-      cross += tuck * (18 - 10 * wBoost)
-      bend += tuck * 52
+      lift -= tuck * 20
+      open += tuck * 3
+      cross += tuck * 5
+      bend += tuck * 46
       twist += tuck * 4
-      wrist += tuck * 8
+      wrist += tuck * 70
       grip += tuck * .26
-      lift -= extendA * (lead ? 32 : 26)
+      lift -= extendA * 7
       open -= extendA * (lead ? 2 : 1)
-      bend -= extendA * (lead ? 14 : 10)
+      bend -= extendA * 4
       cross -= extendA * 4
       twist += extendA * 6
       wrist -= extendA * 6
       grip -= extendA * .02
       const lagArm = s === -trailSide ? 1 : .32
-      lift += recoverA * 10 * lagArm
-      bend += recoverA * 26 * lagArm
+      lift -= recoverA * 7 * lagArm
+      bend += recoverA * 16 * lagArm
       open += recoverA * 5 * lagArm
       wrist -= recoverA * 6 * lagArm
       cross += recoverA * 4 * lagArm
@@ -481,6 +469,14 @@ export function animator(rig, settings) {
       grip += brace * .35
       wrist += brace * 4
 
+      lift = mix(lift,(lead?14:4)+outside*12,free)
+      open = mix(open,(S.fallSpread??64)+s*7+outside*11-inside*14,free)
+      bend = mix(bend,(lead?38:20)+inside*22+3*sin(t*step+s)*art,free)
+      wrist = mix(wrist,-6,free)
+      grip = mix(grip,.09,free)
+      open = mix(open,lead?12:22,wrap)
+      lift = mix(lift,lead?18:-9,wrap)
+      bend = mix(bend,lead?62:24,wrap)
       lift = clamp(lift, -100, 172)
       open = clamp(open, -10, 118)
       cross = clamp(cross, -25, 55)
@@ -496,7 +492,8 @@ export function animator(rig, settings) {
         state.wristFlex[slot] = damp(state.wristFlex[slot], wrist, response * .78, dt)
         state.twistLag[slot] = damp(state.twistLag[slot], twist, response * .9, dt)
       }
-      solver.arm(s, lift, open, cross, bend, grip, state.twistLag[slot], state.wristFlex[slot])
+      const thrust = (1 - free) * (1 - r - l) * (1 - sat(brace + flare)) * (1 - sat(outside))
+      solver.arm(s, lift, open, cross, bend, grip, state.twistLag[slot], state.wristFlex[slot], thrust)
     }
 
     // Upstream freeFlight's release silhouettes (five staggered pairs) carry
@@ -505,7 +502,7 @@ export function animator(rig, settings) {
     // out through the crest while the fitted arms stay on the steering pose.
     if (isBurst) {
       const bankNorm = clamp(state.chestBank / 46, -1.2, 1.2)
-      const stopGuard = (1 - .85 * stop) * (1 - .86 * brace)
+      const stopGuard = (1 - free) * (1 - .85 * stop) * (1 - .86 * brace)
       const overlayArt = sat(art)
       if (state.burstVertical) {
         const env = smooth(0, .24, burstAge) * (1 - smooth(.64, 1.12, burstAge))
@@ -519,7 +516,7 @@ export function animator(rig, settings) {
           }
           // Vertical launches stay on the fitted steering arms while coast.js
           // supplies the Hermite torso carry and trailing heels/knees.
-          guardedOverlay(wCoast, () => solver.coast.draw(beat, vTmp, bankNorm), false)
+          guardedOverlay(wCoast, () => solver.coast.draw(beat, vTmp, bankNorm))
         }
       } else {
         const env = smooth(0, .32, burstAge) * (1 - smooth(.66, 1.06, burstAge))
@@ -546,17 +543,6 @@ export function animator(rig, settings) {
       { r: 0, h: 0, b: 0, d: 0, l: 1, climb: 0 },
       { load, stop, drift, rise, steer, spool, brace, pulse: legacyPulse, bank, crouch, flight: inFlight ? flight : null }))
 
-    // flight.js point() writes the right arm's local quaternions straight from a
-    // root-space aim direction, so it needs an unrotated shoulder parent. During
-    // a palm-blast aim, cancel the spine_03 world orientation on the right
-    // clavicle bone; the point() solve is then exact in root/world space.
-    if (flight?.aiming) {
-      const chain = ['hip', 'spine_01', 'spine_02', 'spine_03']
-      const g = solver.bone(chain[0]).quaternion.clone()
-      for (let i = 1; i < chain.length; i++) g.multiply(solver.bone(chain[i]).quaternion)
-      solver.bone('shoulder_r').quaternion.copy(g.invert())
-    }
-
     for (const limb of limbs) {
       limb.hand.scale.setScalar(S.hands ?? 1)
       limb.hip.scale.y = S.legs ?? 1
@@ -566,6 +552,7 @@ export function animator(rig, settings) {
     // Root and camera-facing presentation are unchanged from the prototype.
     root.rotation.set(rad(pitch + 6 * climb), rad(-43 * b - 52 * d - 3 * r), rad(-9 * b + 13 * d - .6 * r + 25 * steer), 'YXZ')
     if (inFlight) root.rotation.set(rad(flight.pitch ?? 0), rad(load * 18), 0)
+    if(spin<1) root.rotateY(2*PI*spin)
     root.position.x = .024 * r
     root.position.y = .06 + h * (S.bob ?? .045) * pulse * (.3 + .7 * artSafe) - .33 * crouch - .09 * spool + .04 * b + .008 * r
       - (inFlight ? .05 * Math.min(1.25, tuck) * (1 - l) : 0) + (inFlight ? .02 * extendA * pProne * (1 - l) : 0)
@@ -578,9 +565,8 @@ export function animator(rig, settings) {
     backJet(t, thrust * Math.max(rise, b, d) * (S.pack ?? .67), S.width, flight, plumeAxis(0))
     for (const limb of limbs) {
       const { s, palmJet, soleJet } = limb
-      const lead = s > 0
       const inside = Math.max(0, -steer * s)
-      const palmPower = flight?.aiming && !lead ? 0 : (S.palm ?? .85)
+      const palmPower = S.palm ?? .85
       palmJet(t, thrust * palmPower * (1 - .35 * inside), S.width, flight, plumeAxis(.15 * s))
       soleJet(t, thrust * ignition, S.width, flight, plumeAxis(.045 * s))
     }

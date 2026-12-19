@@ -46,7 +46,7 @@ export function flightMotor(ctx) {
   let previous = new Set(), current = new Set()
   let best = null, pressed = false
 
-  const motor = {position, velocity, surge, travel, grounded:false, thrust: 0, yaw: 0, blocked: false, impact: null, step, reset, camera, burst, reach}
+  const motor = {geo, position, velocity, surge, travel, grounded:false, thrust: 0, yaw: 0, blocked: false, impact: null, step, reset, camera, burst, reach}
 
   // Record a contact at the body centre; horizontal faces report the surface itself.
   function contact(s, nx, ny, nz, cx, cy, cz, speed) {
@@ -61,6 +61,7 @@ export function flightMotor(ctx) {
     best = {px, py, pz, nx, ny, nz, speed}
   }
 
+  let leavingRoof
   function spawn() {
     foot.set(start.x, start.y, start.z)
     // Same recovery as the game: a start buried in roof caps lifts to the highest surface.
@@ -75,6 +76,7 @@ export function flightMotor(ctx) {
     time = 0
     sliding = false
     spawn()
+    leavingRoof = true
     velocity.set(0, 0, 0)
     surge.set(0, 0, 0)
     travel.set(0,0,0)
@@ -136,8 +138,18 @@ export function flightMotor(ctx) {
     const lift = Math.max(-1, Math.min(1, input.lift ?? 0))
     motor.yaw = yaw
 
-    if(input.momentum) accelerate(motor,dt,{...input,yaw,pitch,lift},k)
-    else classic(dt,input,k,yaw,pitch,lift)
+    if(input.momentum) {
+      if(input.damage){
+        const power=input.damage>=1?(k.limp??42)/100:1-.32*input.damage
+        for(const name of ['drive','pickup','afterburner','impulse','turnForce']) k[name]*=power
+        k.jets-=Math.max(0,k.jets-k.gravity)*(1-power)
+      }
+      if(input.spinning) k.turnLoss*=1-(k.spinSave??70)/100
+      // Faster launches reach full lift before the edge of the starting roof.
+      // Keep downward aim from driving the boots into it. C overrides this.
+      if(leavingRoof && (lift<0 || !feet.below(position.x,position.y-HIP+.01,position.z,HOVER+.05))) leavingRoof=false
+      accelerate(motor,dt,{...input,yaw,pitch:leavingRoof?(input.z<0?Math.min(0,pitch):Math.max(0,pitch)):pitch,lift},k)
+    } else classic(dt,input,k,yaw,pitch,lift)
 
     geo.update(time, position, dt)
     foot.copy(position).y -= HIP

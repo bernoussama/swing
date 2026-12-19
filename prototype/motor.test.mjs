@@ -276,3 +276,14 @@ test('reset clears impact and blocked and re-arms contact', () => {
   assert.ok(again && again.speed > 45)
   assert.equal(motor.blocked, true)
 })
+
+test('fast W launch clears the starting roof before following downward aim', () => {
+  const motor = flightMotor({shapes: [shape(94, 459, 294, 40, 2, 40)]})
+  const start = motor.position.y
+  const input = {momentum:true, z:1, pitch:-.4}
+  fly(motor, 1, input)
+  assert.equal(motor.position.y, start)
+  assert.ok(motor.travel.length() > 20)
+  fly(motor, .5, input)
+  assert.ok(motor.position.z < 274 && motor.travel.y < -5)
+})

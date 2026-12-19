@@ -4,19 +4,27 @@ export const tuning=[
   ['gravity','Gravity (m/s²)',23.5,5,35,.5],
   ['stall','Full lift speed (m/s)',19,8,40,1],
   ['drag','Drag (1/m)',.0025,.0005,.008,.0001],
-  ['turnForce','Turning force (m/s²)',58,15,120,1],
-  ['drive','Forward thrust (m/s²)',10,2,30,1],
+  ['turnForce','Turning force (m/s²)',92,15,120,1],
+  ['pickup','Launch response (1/s)',4,0,8,.25],
+  ['drive','Forward / reverse thrust (m/s²)',10,2,30,1],
   ['jets','Side / climb thrust (m/s²)',35,22,70,1],
   ['afterburner','Boost thrust (m/s²)',33,5,80,1],
   ['impulse','Burst impulse (m/s)',18,5,40,1],
+  ['redirectRate','Thrust recovery turn (°/s)',480,180,720,10],
+  ['turnLoss','Speed loss per 90°',.18,0,.5,.01],
   ['airBrake','Brake strength',2.8,.5,6,.1],
   ['capacity','Battery capacity',100,40,250,5],
   ['regen','Recharge per second',14,2,35,1],
   ['heating','Boost heat per second',30,10,70,1],
   ['cooling','Cooling per second',21,5,50,1]
 ]
-export const momentumDefaults=Object.fromEntries(tuning.map(([key,,value])=>[key,value]))
-export const ready={active:false,coast:0,energy:1,heat:0,hot:false,empty:false,phase:'Ready',fired:false}
+export const levels={
+  Easy:{heatEnabled:false,battery:false},
+  Medium:{heatEnabled:true,battery:false},
+  Hard:{heatEnabled:true,battery:true}
+}
+export const momentumDefaults={...levels.Medium,...Object.fromEntries(tuning.map(([key,,value])=>[key,value]))}
+export const ready={active:false,reverse:false,drifting:false,redirect:0,coast:0,energy:1,heat:0,hot:false,empty:false,phase:'Ready',fired:false}
 
 // Share of battery (in capacity units) a burst costs, and the heat it adds.
 const BURST_CHARGE=12, BURST_HEAT=.14
@@ -33,24 +41,44 @@ const HOVER_DAMP=4, HOVER_SPEED=1.2, HOVER_THRUST=.22
 
 const aim=new Vector3(), level=new Vector3(), right=new Vector3(), axis=new Vector3()
 export function accelerate(m,dt,input,k){
-  const {x=0,z=0,lift=0,yaw=0,pitch=0,boost=false,hover=false,dash=null}=input
+  let {x=0,z=0,lift=0,yaw=0,pitch=0,boost=false,hover=false,dash=null}=input
   const v=m.velocity
   m.fired=false
-  const wants=!!(x||z||lift||boost||dash||hover)
+  if(!k.heatEnabled){m.heat=0;m.hot=false}
+  if(!k.battery){m.energy=1;m.empty=false}
+  const drift=!!input.drift
+  const wants=!!(drift||x||z||lift||boost||dash||hover)
   if(!m.active&&!wants){m.thrust=.18;m.coast=0;return}
   if(!m.active){m.active=true;m.coast=0}
   if(!(dt>0)) return
-  const dive=lift<0, braking=z<0
+  // A release without forward thrust brakes vertically, even after a long drop.
+  const cancel=hover||z<0||m.blocked||m.grounded||m.empty||input.cancelDrift
+  if(cancel||drift) m.redirect=0
+  else if(m.drifting&&(z>0||boost)) m.redirect=180/k.redirectRate
+  m.drifting=drift
+  if(drift){
+    x=z=lift=0
+    hover=boost=false
+    dash=null
+    m.coast=0
+  }
+  if(lift||x||dash) m.redirect=0
+  const dive=lift<0, reverse=z<0&&!dive
   const tilt=dive?DIVE_TILT:pitch
   const cosTilt=Math.cos(tilt)
   aim.set(Math.sin(yaw)*cosTilt,Math.sin(tilt),-Math.cos(yaw)*cosTilt)
   level.set(Math.sin(yaw),0,-Math.cos(yaw))
   right.set(Math.cos(yaw),0,Math.sin(yaw))
+  if(reverse){
+    aim.negate()
+    level.negate()
+    m.reverse=true
+  }
   // A burst is one impulse, refused when it cannot be paid for or is unsafe.
-  if(dash&&!hover&&!braking&&!m.hot&&!m.empty&&m.energy*k.capacity>=BURST_CHARGE-1e-9){
+  if(dash&&!hover&&!m.hot&&!m.empty&&(!k.battery||m.energy*k.capacity>=BURST_CHARGE-1e-9)){
     v.addScaledVector(dash,k.impulse)
-    m.energy=Math.max(0,m.energy-BURST_CHARGE/k.capacity)
-    m.heat=Math.min(1,m.heat+BURST_HEAT)
+    if(k.battery) m.energy=Math.max(0,m.energy-BURST_CHARGE/k.capacity)
+    if(k.heatEnabled) m.heat=Math.min(1,m.heat+BURST_HEAT)
     m.fired=true
     m.coast=BURST_COAST
     if(m.heat>=1) m.hot=true
@@ -64,32 +92,45 @@ export function accelerate(m,dt,input,k){
     // clears the grace, so releasing that control auto-brakes at once.
     if((x||z||lift||boost||hover)&&!m.fired) coast=0
     else coast=Math.max(0,coast-h)
-    const powered=!m.empty&&!hover&&!braking
+    const redirect=m.redirect>0&&!m.empty
+    const powered=!m.empty&&!hover
     const burn=powered&&boost&&!m.hot
     const hold=hover&&!m.empty&&!dive
     const climb=powered&&lift>0
-    const drive=powered&&z>0&&!dive
+    const drive=powered&&(z!==0||redirect)&&!dive
     const side=powered&&x!==0
     // Release with power left: auto-brake and settle into a powered hover.
     // A live boost or a fresh burst keeps the suit flying first.
     const released=!x&&!z&&!lift&&!hover&&!(boost&&!m.hot)
-    const auto=released&&!m.empty&&coast<=0
-    const settling=hold||(braking&&!dive&&!m.empty)||auto
-    const explicitSettle=hold||(braking&&!dive&&!m.empty)
+    const auto=!drift&&!redirect&&released&&!m.empty&&coast<=0
+    const settling=hold||auto
     const speed=v.length()
     const liftRatio=Math.min(1,(speed/k.stall)**2)
     // Below stall speed a launch stays level: looking down only tilts the
     // flight once there is enough airspeed for the wings to bite.
     const launching=!dive&&speed<k.stall&&aim.y<0&&(drive||burn)
     const target=launching?level:aim
+    // On a W/S reversal, thrust against the old velocity until it crosses
+    // zero. Steering a 180° turn here would send the pilot through a loop.
+    const braking=m.reverse&&(drive||burn)&&v.dot(target)<0
+    if(!reverse&&(!braking||dive)&&(drive||burn||dive||speed<HOVER_SPEED||drift)) m.reverse=false
     // Powered thrust vectors toward the view; a dive uses its wings to nose
     // down. An unpowered fall gets no free steering or lift.
     if(speed>1e-3&&(drive||burn||dive)&&!hold&&!braking&&!auto&&!climb&&!side){
       axis.crossVectors(v,target)
-      if(axis.lengthSq()<1e-12) axis.copy(right)
+      if(axis.lengthSq()<1e-12){
+        axis.crossVectors(v,right)
+        if(axis.lengthSq()<1e-12) axis.set(0,1,0)
+      }
       const rate=drive||burn ? k.turnForce/Math.max(speed,k.stall)
         : k.turnForce*liftRatio/Math.max(speed,1e-3)
-      v.applyAxisAngle(axis.normalize(),Math.min(v.angleTo(target),rate*h))
+      const angle=v.angleTo(target)
+      const turn=Math.min(angle,(redirect?M.degToRad(k.redirectRate):rate)*h)
+      v.applyAxisAngle(axis.normalize(),turn)
+      if(redirect){
+        v.multiplyScalar((1-k.turnLoss)**(turn/(Math.PI/2)))
+        m.redirect=turn>=angle?0:Math.max(0,m.redirect-h)
+      }
     }
     // Real vertical gravity: a dive pulls 2.15 g and any fall meets terminal
     // drag above 30 m/s.
@@ -115,7 +156,12 @@ export function accelerate(m,dt,input,k){
     }
     if(climb) v.y+=k.jets*h
     if(side) v.addScaledVector(right,x*k.jets*h)
-    if(drive) v.addScaledVector(target,k.drive*h)
+    // Classic closes the gap to 20 m/s at 4/s. Hand off to steady
+    // thrust as we reach cruise so a quicker start adds no top speed.
+    if(drive&&z!==0){
+      const pickup=k.pickup*(20-speed)
+      v.addScaledVector(target,Math.max(k.drive,pickup)*h)
+    }
     if(burn) {
       if(climb) v.y+=k.afterburner*h
       else v.addScaledVector(target,k.afterburner*h)
@@ -124,15 +170,17 @@ export function accelerate(m,dt,input,k){
     v.multiplyScalar(Math.exp(-(k.drag*v.length()+airBrake)*h))
     v.clampLength(0,MAX_SPEED)
     const cost=(burn?19:0)+(drive?4:0)+(climb?10:0)+(side?5:0)+
-      (explicitSettle?8:!dive&&!climb&&(drive||side||burn)?8*(1-liftRatio):0)
-    m.energy=M.clamp(m.energy+(cost?-cost:k.regen)*h/k.capacity,0,1)
-    m.heat=M.clamp(m.heat+(burn?k.heating:-k.cooling)*h/100,0,1)
-    m.hot=m.hot ? m.heat>HOT_RESET : m.heat>=1
+      (hold?8:!dive&&!climb&&(drive||side||burn)?8*(1-liftRatio):0)
+    if(k.battery) m.energy=M.clamp(m.energy+(cost?-cost:k.regen)*h/k.capacity,0,1)
+    if(k.heatEnabled){
+      m.heat=M.clamp(m.heat+(burn?k.heating:-k.cooling)*h/100,0,1)
+      m.hot=m.hot ? m.heat>HOT_RESET : m.heat>=1
+    }
     m.empty=m.empty ? m.energy<EMPTY_RESET : m.energy<=0
     const caught=v.length()<HOVER_SPEED
     m.thrust=burn||m.fired?1:climb?.8:drive||side?.48:settling?HOVER_THRUST:0
-    m.phase=hold?'Hover':braking?'Brake':m.fired?'Burst':burn?'Boost':climb?'Climb':
-      dive?'Dive':drive?'Cruise':side?'Strafe':auto?(caught?'Hover':'Brake'):
+    m.phase=drift?'Free fall':redirect?'Redirect':hold?'Hover':braking?'Brake':m.fired?'Burst':burn?'Boost':climb?'Climb':
+      dive?'Dive':drive?(reverse?'Reverse':'Cruise'):side?'Strafe':auto?(caught?'Hover':'Brake'):
       v.length()<k.stall?'Stall':'Glide'
   }
   m.coast=coast

@@ -321,7 +321,7 @@ test('Momentum release runs Brake then Hover and s.brake eases the settle',()=>{
 })
 
 test('Momentum sends a tapped launch through the battery, then brakes and settles into hover',()=>{
-  const {motor,press,frames}=playground()
+  const {motor,press,frames}=playground({battery:true})
   const input={momentum:true}
   const start=motor.position.clone()
   frames(60,input)
@@ -353,4 +353,81 @@ test('Momentum sends a tapped launch through the battery, then brakes and settle
   assert.equal(motor.heat,0)
   assert.equal(motor.active,false)
   assert.deepEqual(motor.position,start)
+})
+
+test('free fall follows velocity while the camera turns, then releases into redirect',()=>{
+  const {frames,motor}=playground()
+  const drive={momentum:true,z:1}
+  frames(180,drive)
+  const fall={...drive,drift:true,yaw:Math.PI/2,pitch:.8}
+  const entry=frames(10,fall)
+  assert.ok(entry.fall>entry.fallLegs && entry.fallLegs>0)
+  const dropping=frames(70,fall)
+  assert.ok(dropping.pitch>80 && Math.abs(dropping.facing)<.01)
+  assert.ok(motor.travel.y< -20 && motor.thrust===0)
+  const recovery=frames(30,{...drive,yaw:fall.yaw})
+  assert.ok(recovery.fall<.01 && recovery.facing>1)
+})
+
+test('spin chains one more turn without changing drift, position or heading',()=>{
+  const a=playground({spinTime:.8}), b=playground()
+  const drive={momentum:true,z:1}
+  for(const pg of [a,b]) pg.frames(150,drive)
+  const drift={...drive,drift:true,yaw:1}
+  a.motion.spin()
+  assert.ok(Math.abs(a.frames(24,drift).spin-.5)<1e-6)
+  a.motion.spin()
+  assert.ok(Math.abs(a.frames(48,drift).spin-.5)<1e-6)
+  const end=a.frames(25,drift), control=b.frames(97,drift)
+  assert.equal(end.spin,1)
+  assert.equal(end.mode,'Free fall')
+  assert.equal(end.facing,control.facing)
+  assert.deepEqual(a.motor.position,b.motor.position)
+  assert.deepEqual(a.motor.travel,b.motor.travel)
+})
+
+test('solo spin follows Shift timing without firing, combined input keeps one real burst',()=>{
+  const shift=playground(), spin=playground()
+  const input={momentum:true}
+  shift.press(input)
+  spin.motion.spin()
+  for(let i=0;i<50;i++){
+    const a=shift.frames(1,input), b=spin.frames(1,input)
+    assert.equal(b.spinWindup,a.windup)
+    assert.equal(b.spinBurstAge,a.burstAge)
+    assert.equal(b.launch,false)
+    assert.equal(spin.motor.heat,0)
+    assert.equal(spin.motor.travel.length(),0)
+  }
+  for(const first of ['spin','shift']){
+    const both=playground()
+    if(first==='spin') both.motion.spin()
+    both.press(input)
+    if(first==='shift') both.motion.spin()
+    const release=both.frames(14,input)
+    assert.equal(release.launch,true)
+    assert.equal(release.spinBurstAge,Infinity)
+    assert.equal(release.spinWindup,0)
+    assert.ok(release.spin>0&&release.spin<1)
+  }
+})
+
+test('the default spin peaks at Shift release and settles after 0.4 seconds',()=>{
+  for(const fps of [30,60,120]){
+    const {motion,frames}=playground()
+    motion.spin()
+    let previous=0
+    const speeds=[]
+    for(let i=0;i<fps*.4;i++){
+      const {turn}=frames(1,{},1/fps)
+      speeds.push((turn-previous)*fps)
+      previous=turn
+    }
+    const peak=Math.max(...speeds)
+    const peakTime=(speeds.indexOf(peak)+.5)/fps
+    assert.ok(peakTime>=.18&&peakTime<=.22)
+    assert.ok(speeds.every(v=>v>0))
+    assert.ok(speeds[0]<peak*.05&&speeds.at(-1)<peak*.05)
+    assert.equal(previous,1)
+  }
 })

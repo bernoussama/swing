@@ -134,7 +134,7 @@ export function createFlightRig({ root, table, limbs, spine, head }) {
   // palm roll is shared with the lowerarm (as the prototype already did) so the
   // sleeve does not pinch at the wrist.
   const TWIST_SHARE = .54
-  function elbow(side, axis, bend, grip, twist, wrist, flat, away = 0) {
+  function elbow(side, axis, bend, grip, twist, wrist, flat, away = 0, thrust = 0) {
     const { side: k, arm, elbow: foreRest } = limbFor.get(side)
     const upper = axis.clone().multiply(arm)
     const fore = axis.clone().multiply(pitch(-bend))
@@ -146,6 +146,13 @@ export function createFlightRig({ root, table, limbs, spine, head }) {
       if (away) handFrame.multiply(roll(side * away))
     }
     const palmGoal = handFrame.clone().multiply(foreRest)
+    // In powered flight the open palm is the nozzle. Use the measured
+    // palm frame so the fingers extend forward and the pad faces aft.
+    if (thrust > 0) {
+      const pad = fore.clone().multiply(pitch(38 + wrist * .6))
+        .multiply(roll(-side * 9)).multiply(limbFor.get(side).limb.rest.hand)
+      palmGoal.slerp(pad, thrust)
+    }
     // Roll component of the palm's relative rotation around the forearm.
     const axisVector = down.clone().applyQuaternion(fore)
     const delta = palmGoal.clone().multiply(foreGoal.clone().invert())
@@ -159,10 +166,10 @@ export function createFlightRig({ root, table, limbs, spine, head }) {
     fingers(side, grip)
   }
 
-  function armPose(side, lift, open, cross, bend, grip, twist, wrist) {
+  function armPose(side, lift, open, cross, bend, grip, twist, wrist, thrust = 0) {
     clavicle(side, .15 * open + .114 * max(lift, 0) - 3, 10 * sin(lift * D))
     const axis = chest.clone().multiply(pitch(-lift)).multiply(roll(side * open)).multiply(yaw(-side * cross))
-    elbow(side, axis, bend, grip, twist, wrist)
+    elbow(side, axis, bend, grip, twist, wrist, null, 0, thrust)
   }
 
   const clamp = (value, lo, hi) => Math.min(hi, Math.max(lo, value))
