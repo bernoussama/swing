@@ -19,7 +19,7 @@ export const tuning=[
   ['capacity','Battery capacity',100,40,250,5],
   ['regen','Recharge per second',14,2,35,1],
   ['heating','Boost heat per second',30,10,70,1],
-  ['heatReset','Boost recovery heat (%)',50,10,95,5],
+  ['heatReset','Boost recovery heat (%)',80,10,95,5],
   ['cooling','Cooling per second',21,5,50,1],
   ['cutCooling','Free-fall cooling (×)',2,1,4,.25]
 ]

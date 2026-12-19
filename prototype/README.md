@@ -17,7 +17,7 @@ In Checkpoints, leave the summit roof to start the clock. Fly through all 24 Sum
 
 Hold W to fly forward or S to fly backward. Steer with the mouse. Release either key to brake and settle into powered hover. A tapped burst carries you for 0.4 seconds before the jets catch you. Hold C for a steep dive, then release it and aim up to spend speed on altitude. Fast turns need more room. A and D fire lateral jets, Space climbs and X holds a powered hover. Tap Shift for an impulse or hold it for sustained boost.
 
-Press **L** or use **T → Difficulty** to change levels and restart. Easy has unlimited boost. Medium is the default and adds heat. Hard adds battery drain and recharge. Checkpoint records are separate for each level. Overheating cuts boost until heat falls to 50%. An empty battery disables powered flight until it recharges to 18%. Without power you fall. The prototype uses Swingverse’s gravity of 23.5 m/s² and its 2.15× dive multiplier.
+Press **L** or use **T → Difficulty** to change levels and restart. Easy has unlimited boost. Medium is the default and adds heat. Hard adds battery drain and recharge. Checkpoint records are separate for each level. Overheating cuts boost until heat falls to 80%. An empty battery disables powered flight until it recharges to 18%. Without power you fall. The prototype uses Swingverse’s gravity of 23.5 m/s² and its 2.15× dive multiplier.
 
 **Cornering.** Keep W held and release Shift before turning. Aim through the exit and press Shift again as the suit lines up. A burst within 30° of your flight path gives the strongest steering assist. It tapers to zero at 60°. Press F or left-click in a tight bend for extra steering through the middle of the spin. **T → Momentum** lets you tune all three assists.
 
@@ -29,7 +29,7 @@ Press **T** to adjust body follow-through and separate hover, cruise and boost j
 
 Press **H** to hide or restore the flight instruments. The browser remembers this setting. The left side shows speed, vertical speed, damage and remaining thrust. The right side shows Shift boost, heat on Medium and Hard, and battery on Hard.
 
-- **Cooling** locks boost until heat falls to 50%. Normal thrust still works. Adjust **Boost recovery heat (%)** under **T → Momentum**.
+- **Cooling** locks boost until heat falls to 80%. Normal thrust still works. Adjust **Boost recovery heat (%)** under **T → Momentum**.
 - **Charging** locks powered flight until the battery reaches 18%.
 - **Hold only** means you can sustain boost but cannot pay for a tap. A tap costs 12 battery units. The HUD shows the percentage required at your current capacity.
 - **Cut off** means V or right mouse is held. Release it to restore thrust. Release X to leave hover lock.

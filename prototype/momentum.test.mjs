@@ -197,13 +197,14 @@ test('X sheds speed without losing altitude; release auto-brakes too', () => {
 })
 
 test('boost heats up, cuts out at full heat, auto-hovers to recharge, then re-engages', () => {
+  const settings = {...k,heatReset:50}
   const m = fresh(new Vector3(0, 0, -30))
   let hotAt = null, clearAt = null, energyAtHot = null, energyAtClear = null
   let speedAtHot = 0, speedAtClear = 0, maxHeat = 0, boostWhileHot = false
   let hoverThrustWhileHot = false, hoverWhileHot = false
   for (let i = 0; i < 450; ++i) {
     const cut = m.hot
-    accelerate(m, 1 / 60, {boost: true}, k)
+    accelerate(m, 1 / 60, {boost: true}, settings)
     maxHeat = Math.max(maxHeat, m.heat)
     const t = (i + 1) / 60
     // Once the cutout is latched, a held boost must not burn or boost.
@@ -611,8 +612,9 @@ test('boost display matches burst admission and distinguishes low charge from lo
 test('thrust cutoff cools twice as fast and releases a heat lock sooner',()=>{
   const powered=fresh(new Vector3(),{hot:true,heat:1})
   const falling=fresh(new Vector3(),{hot:true,heat:1})
-  fly(powered,1.6,{z:1})
-  fly(falling,1.6,{drift:true})
+  assert.equal(k.heatReset,80)
+  fly(powered,.7,{z:1})
+  fly(falling,.7,{drift:true})
   assert.ok(Math.abs((1-falling.heat)-2*(1-powered.heat))<1e-6)
   assert.ok(powered.hot&&!falling.hot)
 })
