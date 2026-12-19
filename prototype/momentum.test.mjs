@@ -216,11 +216,13 @@ test('boost heats up, cuts out at full heat, auto-hovers to recharge, then re-en
       if (hotAt === null) { hotAt = t; energyAtHot = m.energy; speedAtHot = m.velocity.length() }
     } else if (hotAt !== null && clearAt === null) {
       clearAt = t; energyAtClear = m.energy; speedAtClear = m.velocity.length()
+    } else if (clearAt !== null && t - clearAt >= .5) {
+      break
     }
   }
   assert.ok(hotAt !== null && clearAt !== null, 'boost overheats and recovers')
   assert.ok(Math.abs(hotAt - 100 / k.heating) < 0.06, `hot at ${hotAt}`)
-  assert.ok(clearAt - hotAt > 2.8 && clearAt - hotAt < 3.3, `hot for ${clearAt - hotAt}s`)
+  assert.ok(Math.abs(clearAt - hotAt - 50 / k.cooling) < .03, `hot for ${clearAt - hotAt}s`)
   assert.ok(maxHeat > 0.999 && maxHeat <= 1, `max heat ${maxHeat}`)
   assert.equal(boostWhileHot, false, 'no boost thrust or Boost phase while overheated')
   assert.equal(hoverWhileHot, true, 'the cut-out suit auto-hovers while cooling')
@@ -230,7 +232,7 @@ test('boost heats up, cuts out at full heat, auto-hovers to recharge, then re-en
   // Held boost is burning again after the cutout clears.
   assert.equal(m.hot, false)
   assert.equal(m.phase, 'Boost')
-  assert.ok(m.heat > 0.35 && m.heat < 0.8, String(m.heat))
+  assert.ok(m.heat > 0.5 && m.heat < 0.8, String(m.heat))
   assert.ok(m.energy > 0 && m.energy < 1, String(m.energy))
   // Without boost, heat cools to zero and never goes negative.
   const cool = fresh(new Vector3(0, 0, -30))

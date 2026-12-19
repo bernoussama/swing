@@ -19,6 +19,7 @@ export const tuning=[
   ['capacity','Battery capacity',100,40,250,5],
   ['regen','Recharge per second',14,2,35,1],
   ['heating','Boost heat per second',30,10,70,1],
+  ['heatReset','Boost recovery heat (%)',50,10,95,5],
   ['cooling','Cooling per second',21,5,50,1],
   ['cutCooling','Free-fall cooling (×)',2,1,4,.25]
 ]
@@ -33,7 +34,7 @@ export const ready={active:false,reverse:false,drifting:false,redirect:0,exitTim
 // Share of battery (in capacity units) a burst costs, and the heat it adds.
 const BURST_CHARGE=12, BURST_HEAT=.14
 // Hysteresis: after a cutout, wait for this much cooling / recharge.
-export const HOT_RESET=.35, EMPTY_RESET=.18
+export const EMPTY_RESET=.18
 
 export const thrustPower=(damage,k)=>damage>=1?(k.limp??42)/100:1-.32*damage
 
@@ -205,7 +206,7 @@ export function accelerate(m,dt,input,k){
     if(k.heatEnabled){
       const cooling=k.cooling*(drift?k.cutCooling:1)
       m.heat=M.clamp(m.heat+(burn?k.heating:-cooling)*h/100,0,1)
-      m.hot=m.hot ? m.heat>HOT_RESET : m.heat>=1
+      m.hot=m.hot ? m.heat>k.heatReset/100 : m.heat>=1
     }
     m.empty=m.empty ? m.energy<EMPTY_RESET : m.energy<=0
     const caught=v.length()<HOVER_SPEED

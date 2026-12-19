@@ -1,4 +1,4 @@
-import {boostStatus,thrustPower,burstPercent,HOT_RESET,EMPTY_RESET} from './momentum.js'
+import {boostStatus,thrustPower,burstPercent,EMPTY_RESET} from './momentum.js'
 
 const percent=n=>Math.round(n*100)+'%'
 const write=(el,value)=>{if(el.textContent!==value) el.textContent=value}
@@ -45,7 +45,7 @@ export function flightHud(){
     boost.classList.toggle('warn',status===state&&state!=='Ready')
     write(boost.querySelector('strong'),status)
     const reasons=[]
-    if(m.hot) reasons.push('Cool to '+percent(HOT_RESET))
+    if(m.hot) reasons.push('Cool to '+k.heatReset+'%')
     if(m.empty) reasons.push('Charge to '+percent(EMPTY_RESET))
     if(status==='Hold only') reasons.push('Tap needs '+burstPercent(k)+'%')
     if(input.drift) reasons.push('Release V / RMB')
@@ -53,7 +53,7 @@ export function flightHud(){
     write(boost.querySelector('span'),reasons.join(' · '))
     heat.hidden=!k.heatEnabled
     battery.hidden=!k.battery
-    if(k.heatEnabled) meter(heat,m.heat,m.hot||m.heat>=.85)
+    if(k.heatEnabled) meter(heat,m.hot?Math.ceil(m.heat*100)/100:m.heat,m.hot||m.heat>=.85)
     if(k.battery) meter(battery,m.energy,m.empty||m.energy<.2)
     const collision=r.hitAge<1.65
     warning.hidden=!collision&&!(r.event==='Near miss'&&r.age<1)
