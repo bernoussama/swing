@@ -9,7 +9,7 @@ import { tuning, levels, boostStatus } from './momentum.js'
 import { checkpoints } from './checkpoints.js'
 import { editor } from './editor.js'
 import { works } from './works.js'
-import { intercept } from './intercept.js'
+import { intercept, targetMarker } from './intercept.js'
 import { movement, spinTime } from './motion.js'
 import { wake } from './wake.js'
 import { flightSound } from './sound.js'
@@ -261,8 +261,9 @@ const carrier=new T.Group()
 scene.add(carrier)
 const rig=await suit(scene,u)
 carrier.add(rig.root)
-const race=checkpoints(ctx,motor)
-const hunt=intercept(scene,rig,motor,settings)
+const track=targetMarker(find('#marker'))
+const race=checkpoints(ctx,motor,track)
+const hunt=intercept(scene,rig,motor,settings,track)
 find('#switch').onclick=()=>{momentum=!momentum;restart()}
 find('#mission').onclick=()=>{mission=missions[(missions.indexOf(mission)+1)%missions.length];restart()}
 find('#tune').onclick=toggle

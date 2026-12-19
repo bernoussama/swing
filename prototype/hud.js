@@ -8,6 +8,19 @@ export function flightHud(){
   const visor=el('visor'), toggle=el('hudToggle'), flash=el('shock'), warning=el('warning')
   const boost=el('boost'), damage=el('damage'), heat=el('heat'), battery=el('battery')
   const caption=warning.querySelector('span'), title=warning.querySelector('strong')
+  for(const side of visor.querySelectorAll('.cluster')){
+    side.insertAdjacentHTML('afterbegin',`<svg class="rail" viewBox="0 0 40 260" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M32 1 Q-24 130 32 259"/>
+      <path d="M37 1 Q-19 130 37 259" stroke-width="5" stroke-dasharray="1 6"/>
+      <path d="M32 1 Q-24 130 32 259" pathLength="100" stroke-width="3" stroke-dasharray="13 8 3 52 3 8 13"/>
+    </svg>`)
+  }
+  for(const meter of visor.querySelectorAll('.dial i')){
+    meter.innerHTML=`<svg viewBox="0 0 120 12" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M0 3 Q50 11 120 5" pathLength="100"/>
+      <path d="M0 3 Q50 11 120 5" pathLength="100"/>
+    </svg>`
+  }
   let visible=true
   try{visible=localStorage.getItem('peregrine-hud')!=='off'}catch{}
   toggle.setAttribute('aria-pressed',String(visible))

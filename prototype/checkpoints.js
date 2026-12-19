@@ -1,7 +1,6 @@
 import {Line3, Vector3} from 'three'
 import {legs as upstreamLegs, rings as upstream, start, title, version, margin} from '../src/game/routes/course.js'
 import {spheres} from '../src/game/routes/spheres.js'
-import {targetMarker} from './intercept.js'
 
 import {crossing,tunnel,gantry,entrance,exit} from './works.js'
 
@@ -51,10 +50,9 @@ export function summit(motor,made){
   return {run,reset,step}
 }
 
-export function checkpoints(ctx,motor){
+export function checkpoints(ctx,motor,track){
   let race,run,course,custom
   const marker=document.querySelector('#marker'), status=document.querySelector('#objective')
-  const track=targetMarker(marker)
   let trail,key,best
   function reset(on,level,made){
     trail?.hide()

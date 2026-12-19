@@ -2,12 +2,12 @@ import {Vector3, MathUtils} from 'three'
 import {route as original,loop} from './pursuit.js'
 import {drone} from './drone.js'
 
-export function intercept(scene,rig,motor,settings){
+export function intercept(scene,rig,motor,settings,track){
   const craft=drone(rig), target=craft.root
   scene.add(target)
   const marker=document.querySelector('#marker'), status=document.querySelector('#objective')
   let route=original, length=route.getLength()
-  const track=targetMarker(marker), ahead=new Vector3(), relative=new Vector3(), delta=new Vector3()
+  const ahead=new Vector3(), relative=new Vector3(), delta=new Vector3()
   let distance, elapsed, caught, enabled
   function reset(on,made){
     route=made?loop(made.orbs):original
@@ -52,20 +52,42 @@ export function intercept(scene,rig,motor,settings){
 }
 
 export function targetMarker(marker){
-  const screen=new Vector3()
-  return function track(camera,position,range){
-    camera.updateMatrixWorld()
-    screen.copy(position).applyMatrix4(camera.matrixWorldInverse)
-    const behind=screen.z>=0
-    if(behind) screen.z=-.01
-    screen.applyMatrix4(camera.projectionMatrix)
-    const w=innerWidth/2,h=innerHeight/2
-    let x=screen.x*w,y=-screen.y*h
+  const screen=new Vector3(), label=marker.querySelector('span')
+  const instruments=document.querySelectorAll('.cluster')
+  const overhead=document.querySelectorAll('nav,#objective,#warning')
+  const keys=document.querySelector('#keys')
+  let side=0, top=0, bottom=0, width=0, behind=false
+  // Keep the bearing from screen centre. Only shorten the ray when the
+  // reticle or its distance label would enter an instrument or leave the view.
+  function place(){
+    const w=innerWidth/2, h=innerHeight/2
+    let x=screen.x*w, y=-screen.y*h
     if(behind&&Math.abs(x)+Math.abs(y)<1) x=w
-    const scale=Math.max(Math.abs(x)/Math.max(1,w-50),Math.abs(y)/Math.max(1,h-92),1)
+    const dx=Math.max(1,w-side-Math.max(24,width/2)-10)
+    const dy=Math.max(1,y<0?h-top-34:h-bottom-55)
+    const scale=Math.max(Math.abs(x)/dx,Math.abs(y)/dy,behind?0:1)
     marker.classList.toggle('edge',scale>1||behind)
     marker.style.setProperty('--bearing',Math.atan2(y,x)+'rad')
     marker.style.transform='translate('+x/scale+'px,'+y/scale+'px)'
-    marker.querySelector('span').textContent=Math.round(range)+' m'
+  }
+  // Measure on layout changes, outside the flight loop.
+  const resize=new ResizeObserver(()=>{
+    const [left,right]=Array.from(instruments,node=>node.getBoundingClientRect())
+    side=Math.max(left.right,right.width?innerWidth-right.left:0)
+    top=Math.max(...Array.from(overhead,node=>node.getBoundingClientRect().bottom))
+    bottom=keys.offsetHeight?innerHeight-keys.getBoundingClientRect().top:0
+    width=label.offsetWidth
+    if(!marker.hidden) place()
+  })
+  for(const node of [document.body,...instruments,...overhead,keys,label]) resize.observe(node)
+  return function track(camera,position,range){
+    camera.updateMatrixWorld()
+    screen.copy(position).applyMatrix4(camera.matrixWorldInverse)
+    behind=screen.z>=0
+    if(behind) screen.z=-.01
+    screen.applyMatrix4(camera.projectionMatrix)
+    const text=Math.round(range)+' m'
+    if(label.textContent!==text) label.textContent=text
+    place()
   }
 }

@@ -12,7 +12,15 @@
 <div id="loading"><span>Building the city</span><b>0%</b></div>
 <nav><button id="switch"></button><button id="mission"></button><button id="level" title="Change difficulty and restart"></button><button id="edit" title="Edit the course or drone path">P · Edit</button><button id="hudToggle" aria-pressed="true">H · HUD</button><button id="tune">T · Debug</button></nav>
 <div id="objective" hidden></div>
-<div id="marker" hidden><span></span></div>
+<div id="marker" hidden>
+  <svg viewBox="-24 -24 48 48" aria-hidden="true">
+    <circle r="16" stroke-width="1.7" pathLength="100" stroke-dasharray="21 4" stroke-dashoffset="-2"/>
+    <circle r="21" pathLength="100" stroke-dasharray="13 12" stroke-dashoffset="6.5" opacity=".75"/>
+    <circle class="dot" r="2"/>
+    <path class="arrow" d="M-6 -8 L7 0 -6 8 -2 0Z"/>
+  </svg>
+  <span></span>
+</div>
 <div id="shock" hidden></div>
 <section id="visor" hidden aria-label="Flight instruments">
   <div class="cluster port">
