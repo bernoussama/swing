@@ -56,36 +56,25 @@ body.making :is(#visor,#shock){display:none}
 #visor{--cyan:#a1f8ff;--accent:var(--cyan);font:600 clamp(13px,1.05vw,18px) 'Barlow Condensed',sans-serif;
   font-variant-numeric:tabular-nums;text-transform:uppercase;color:white;text-shadow:0 1px 4px #021225,0 0 8px #03111f}
 #hudToggle[aria-pressed=false]{color:#bbbcc8}
-.cluster{position:absolute;top:44%;transform:translateY(-50%);width:clamp(154px,14vw,230px);
-  line-height:1.1;letter-spacing:.065em;padding:10px 0 12px 22px;isolation:isolate}
-.port{left:3vw}
-.starboard{right:3vw;text-align:right;padding:10px 22px 12px 0}
-.cluster:before{content:'';position:absolute;z-index:-1;inset:-10% -5%;
-  background:radial-gradient(ellipse 75% 58% at 24% 50%,#07172dd6,transparent);border-radius:38%}
-.rail{position:absolute;top:-5%;height:110%;width:36px;left:-9px;fill:none;stroke:#aefaffb8;
-  filter:drop-shadow(0 0 4px #34dfff88)}
-.rail path:last-child{stroke:#d8ffff}
-.starboard .rail{left:auto;right:-9px}
-.starboard :is(.rail,i),.starboard:before{transform:scaleX(-1)}
-.dial{position:relative;padding:10px 0 12px}
-.dial:first-of-type{padding-inline-start:9px}
-.starboard .dial:first-of-type{padding-inline:0 9px}
-.dial:before{content:'';position:absolute;top:-4px;left:-12px;width:100%;height:21px;
-  border-top:1px solid #d2ffffde;border-radius:55% 85% 0 0;transform:rotate(4deg);
-  mask-image:linear-gradient(90deg,#000,transparent)}
-.starboard .dial:before{right:-12px;left:auto;transform:scaleX(-1) rotate(4deg)}
-.dial:after{content:'';position:absolute;left:-15px;top:14%;height:58%;width:9px;border-radius:100% 0 0 100%;
-  border-left:2px solid var(--accent);filter:drop-shadow(0 0 4px var(--accent))}
-.starboard .dial:after{left:auto;right:-15px;transform:scaleX(-1)}
-.dial:first-of-type:after{left:-8px;transform:rotate(10deg)}
-.starboard .dial:first-of-type:after{left:auto;right:-8px;transform:scaleX(-1) rotate(10deg)}
+.cluster{position:absolute;top:30%;width:clamp(143px,12.8vw,220px);line-height:1.1;letter-spacing:.065em;
+  padding:0 0 14px 14px;background:radial-gradient(ellipse 100% 82% at left,#07172dc7,transparent)}
+.port{left:4vw}
+.starboard{right:4vw;text-align:right;padding:0 14px 14px 0;background:radial-gradient(ellipse 100% 82% at right,#07172dc7,transparent)}
+.cluster:before{content:'';position:absolute;top:-12px;bottom:-10px;left:0;width:6px;
+  background:repeating-linear-gradient(to bottom,#ccffffad 0 1px,transparent 1px 7px);
+  border-left:1px solid #b9faffae;mask-image:linear-gradient(transparent,#fff 12% 88%,transparent)}
+.starboard:before{left:auto;right:0;transform:scaleX(-1)}
+.dial{position:relative;padding:9px 0 11px}
+.dial:before{content:'';height:1px;position:absolute;inset:0;background:linear-gradient(90deg,#dbffffb3,transparent);transform:skewY(2deg)}
+.starboard .dial:before{transform:scaleX(-1) skewY(2deg)}
+.dial:after{content:'';position:absolute;left:-16px;top:8px;height:34px;width:3px;background:var(--accent);box-shadow:0 0 9px var(--accent)}
+.starboard .dial:after{left:auto;right:-16px}
 .dial small{display:block;color:#e7faff;font-size:.95em;letter-spacing:.13em}
 .dial strong{font:600 2.05em 'Barlow Condensed',sans-serif;letter-spacing:.02em;line-height:1.08}
 #speed{font-size:2.65em}
-.dial i{display:block;width:84%;margin-top:2px;height:11px}
-.dial i svg{width:100%;height:100%;fill:none;stroke:#dcfaff55;stroke-width:4;stroke-dasharray:8 2}
-.dial i path:last-child{stroke:var(--accent);clip-path:inset(0 calc(100% - var(--level)) 0 0)}
-.starboard i{margin-left:auto}
+.dial i{display:block;width:80%;margin-top:6px;height:5px;mask:repeating-linear-gradient(90deg,#000 0 8%,transparent 8% 10%);
+  background:linear-gradient(90deg,var(--accent) var(--level),#e1f6ff47 var(--level))}
+.starboard i{margin-left:auto;transform:scaleX(-1)}
 #powerLeft:not(:empty){margin-bottom:6px;color:#ffd8a9}
 #phase,.dial span,#boost strong,#passes{color:var(--accent)}
 .dial span:not(:empty),#passes:not(:empty){display:block;margin-top:5px}
@@ -100,11 +89,11 @@ body.making :is(#visor,#shock){display:none}
   repeating-conic-gradient(from 13deg,#fff8e655 0 .18deg,transparent .2deg 7deg);mask:radial-gradient(ellipse,#0009,transparent 36%,#000 76%)}
 #panel{z-index:2}
 @media(max-width:1550px){#objective{top:16px;right:16px;left:auto;transform:none}}
-@media(max-width:1000px){#objective{top:53px}.cluster{top:48%}#warning{top:18%}}
+@media(max-width:1000px){#objective{top:53px}.cluster{top:32%}#warning{top:18%}}
 @media(max-width:700px){
   nav{right:8px;gap:2px}nav button{padding:6px 4px;font-size:11px}
   #objective{font-size:12px;top:69px;right:8px}
-  #visor{font-size:11px}.cluster{width:min(110px,29vw);padding-inline:13px 0}.starboard{padding-inline:0 13px}.rail{width:23px}.dial:first-of-type{padding-inline-start:2px}.starboard .dial:first-of-type{padding-inline:0 2px}.port{left:3vw}.starboard{right:3vw}
+  #visor{font-size:11px}.cluster{width:104px}.port{left:3vw}.starboard{right:3vw}
   #boost strong{font-size:1.5em}#warning{top:21%}.dial{padding:6px 0 9px}
 }
-@media(max-height:540px){.cluster{top:55%}.dial{padding:4px 0 6px}#keys{display:none}#warning{top:22%}}
+@media(max-height:540px){.cluster{top:29%}.dial{padding:4px 0 6px}#keys{display:none}#warning{top:22%}}

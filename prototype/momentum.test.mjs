@@ -108,7 +108,7 @@ test('low speed control: thrusters turn, strafe and reverse; release auto-hovers
 })
 
 test('turning is speed dependent: capped below stall, wider when fast', () => {
-  const settings = {...k, gravity: 0, drive: 0, pickup: 0}
+  const settings = {...k, gravity: 0, drive: 0, pickup: 0, cruiseTurn: 0}
   const rate = (input, speed) => {
     const m = fresh(new Vector3(0, 0, -speed))
     fly(m, 0.05, {yaw: Math.PI / 2, ...input}, {dt: 1 / 120, settings})
@@ -604,4 +604,13 @@ test('boost display matches burst admission and distinguishes low charge from lo
   accelerate(m,1/60,{boost:true},k)
   assert.equal(m.phase,'Boost')
   assert.equal(burstPercent({...k,capacity:40}),30)
+})
+
+test('thrust cutoff cools twice as fast and releases a heat lock sooner',()=>{
+  const powered=fresh(new Vector3(),{hot:true,heat:1})
+  const falling=fresh(new Vector3(),{hot:true,heat:1})
+  fly(powered,1.6,{z:1})
+  fly(falling,1.6,{drift:true})
+  assert.ok(Math.abs((1-falling.heat)-2*(1-powered.heat))<1e-6)
+  assert.ok(powered.hot&&!falling.hot)
 })

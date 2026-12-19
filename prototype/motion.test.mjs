@@ -431,3 +431,23 @@ test('the default spin peaks at Shift release and settles after 0.4 seconds',()=
     assert.equal(previous,1)
   }
 })
+
+test('in a powered bend, timing the burst and spinning tighten the exit',()=>{
+  function corner(pressAt,spin=false){
+    const pg=playground()
+    pg.motor.velocity.z=pg.motor.travel.z=-60
+    const input={momentum:true,z:1,yaw:Math.PI/2}
+    if(spin) pg.motion.spin()
+    for(let frame=0;frame<60;frame++){
+      if(frame===pressAt) pg.press(input)
+      pg.frames(1,{...input,boost:frame>=pressAt+14})
+      const v=pg.motor.travel
+      if(Math.atan2(v.x,-v.z)>=85*Math.PI/180) return frame
+    }
+    assert.fail('missed the exit')
+  }
+  const held=corner(-60), cruise=corner(Infinity), timed=corner(15)
+  assert.ok(cruise<held)
+  assert.ok(timed<cruise&&timed<corner(0))
+  assert.ok(corner(15,true)<timed)
+})

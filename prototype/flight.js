@@ -123,7 +123,7 @@ const level=find('select[name=level]')
 function difficulty(){
   Object.assign(settings,levels[level.value])
   find('#level').textContent='L · '+level.value
-  for(const name of ['capacity','regen','heating','cooling']){
+  for(const name of ['capacity','regen','heating','cooling','cutCooling']){
     const enabled=name==='capacity'||name==='regen'?settings.battery:settings.heatEnabled
     find('form').elements[name].parentElement.hidden=!enabled
   }

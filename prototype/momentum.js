@@ -5,6 +5,9 @@ export const tuning=[
   ['stall','Full lift speed (m/s)',19,8,40,1],
   ['drag','Drag (1/m)',.0025,.0005,.008,.0001],
   ['turnForce','Turning force (m/s²)',92,15,120,1],
+  ['cruiseTurn','Off-boost steering bonus (%)',35,0,80,5],
+  ['exitTurn','Boost exit assist (%)',110,0,200,5],
+  ['flipTurn','Spin steering bonus (%)',75,0,150,5],
   ['pickup','Launch response (1/s)',4,0,8,.25],
   ['drive','Forward / reverse thrust (m/s²)',10,2,30,1],
   ['jets','Side / climb thrust (m/s²)',35,22,70,1],
@@ -16,7 +19,8 @@ export const tuning=[
   ['capacity','Battery capacity',100,40,250,5],
   ['regen','Recharge per second',14,2,35,1],
   ['heating','Boost heat per second',30,10,70,1],
-  ['cooling','Cooling per second',21,5,50,1]
+  ['cooling','Cooling per second',21,5,50,1],
+  ['cutCooling','Free-fall cooling (×)',2,1,4,.25]
 ]
 export const levels={
   Easy:{heatEnabled:false,battery:false},
@@ -24,7 +28,7 @@ export const levels={
   Hard:{heatEnabled:true,battery:true}
 }
 export const momentumDefaults={...levels.Medium,...Object.fromEntries(tuning.map(([key,,value])=>[key,value]))}
-export const ready={active:false,reverse:false,drifting:false,redirect:0,coast:0,energy:1,heat:0,hot:false,empty:false,phase:'Ready',fired:false}
+export const ready={active:false,reverse:false,drifting:false,redirect:0,exitTime:0,coast:0,energy:1,heat:0,hot:false,empty:false,phase:'Ready',fired:false}
 
 // Share of battery (in capacity units) a burst costs, and the heat it adds.
 const BURST_CHARGE=12, BURST_HEAT=.14
@@ -48,7 +52,7 @@ const DIVE_TILT=-1.32
 const DIVE_GRAVITY=2.15, FALL_DRAG_SPEED=30, TERMINAL=105, DIVE_TERMINAL=108
 const MAX_SPEED=114
 // A burst carries the suit before the auto-brake may catch it.
-const BURST_COAST=.4
+const BURST_COAST=.4, EXIT_WINDOW=.22
 // Powered hover: vertical thrust balances weight and damps vertical speed.
 const HOVER_DAMP=4, HOVER_SPEED=1.2, HOVER_THRUST=.22
 
@@ -87,8 +91,15 @@ export function accelerate(m,dt,input,k){
     level.negate()
     m.reverse=true
   }
+  // Help finish a bend when the burst fires near the new heading. A boost
+  // fired across the old line or on a straight earns no steering for later.
+  if(cancel||drift||lift||x||dash) m.exitTime=0
   // A burst is one impulse, refused when it cannot be paid for or is unsafe.
   if(dash&&boostStatus(m,input,k)==='Ready'){
+    if(!cancel&&!lift&&!x&&v.length()>k.stall){
+      const angle=v.angleTo(dash)
+      m.exitTime=EXIT_WINDOW*(1-M.smoothstep(angle,Math.PI/6,Math.PI/3))
+    }
     v.addScaledVector(dash,k.impulse)
     if(k.battery) m.energy=Math.max(0,m.energy-BURST_CHARGE/k.capacity)
     if(k.heatEnabled) m.heat=Math.min(1,m.heat+BURST_HEAT)
@@ -108,6 +119,8 @@ export function accelerate(m,dt,input,k){
     const redirect=m.redirect>0&&!m.empty
     const powered=!m.empty&&!hover
     const burn=powered&&boost&&!m.hot
+    const exit=M.smoothstep(m.exitTime,0,EXIT_WINDOW)
+    m.exitTime=Math.max(0,m.exitTime-h)
     const hold=hover&&!m.empty&&!dive
     const climb=powered&&lift>0
     const drive=powered&&(z!==0||redirect)&&!dive
@@ -135,11 +148,15 @@ export function accelerate(m,dt,input,k){
         axis.crossVectors(v,right)
         if(axis.lengthSq()<1e-12) axis.set(0,1,0)
       }
-      const rate=drive||burn ? k.turnForce/Math.max(speed,k.stall)
+      // Held boost retains its original turn rate. The spin peaks mid-roll.
+      const cruise=burn?0:k.cruiseTurn*M.smoothstep(speed,k.stall,2*k.stall)
+      const assist=1+(cruise+exit*k.exitTurn+(input.rollWeight??0)*k.flipTurn)/100
+      const rate=drive||burn ? assist*k.turnForce/Math.max(speed,k.stall)
         : k.turnForce*liftRatio/Math.max(speed,1e-3)
       const angle=v.angleTo(target)
       const turn=Math.min(angle,(redirect?M.degToRad(k.redirectRate):rate)*h)
       v.applyAxisAngle(axis.normalize(),turn)
+      if(turn>=angle) m.exitTime=0
       if(redirect){
         v.multiplyScalar((1-k.turnLoss)**(turn/(Math.PI/2)))
         m.redirect=turn>=angle?0:Math.max(0,m.redirect-h)
@@ -186,7 +203,8 @@ export function accelerate(m,dt,input,k){
       (hold?8:!dive&&!climb&&(drive||side||burn)?8*(1-liftRatio):0)
     if(k.battery) m.energy=M.clamp(m.energy+(cost?-cost:k.regen)*h/k.capacity,0,1)
     if(k.heatEnabled){
-      m.heat=M.clamp(m.heat+(burn?k.heating:-k.cooling)*h/100,0,1)
+      const cooling=k.cooling*(drift?k.cutCooling:1)
+      m.heat=M.clamp(m.heat+(burn?k.heating:-cooling)*h/100,0,1)
       m.hot=m.hot ? m.heat>HOT_RESET : m.heat>=1
     }
     m.empty=m.empty ? m.energy<EMPTY_RESET : m.energy<=0

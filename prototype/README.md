@@ -19,9 +19,11 @@ Hold W to fly forward or S to fly backward. Steer with the mouse. Release either
 
 Press **L** or use **T → Difficulty** to change levels and restart. Easy has unlimited boost. Medium is the default and adds heat. Hard adds battery drain and recharge. Checkpoint records are separate for each level. Overheating cuts boost until heat falls to 35%. An empty battery disables powered flight until it recharges to 18%. Without power you fall. The prototype uses Swingverse’s gravity of 23.5 m/s² and its 2.15× dive multiplier.
 
-**Free fall.** Hold V or the right mouse button to cut all thrusters at any speed, even while hovering. Gravity pulls you down while you keep your existing momentum. Release with no movement keys held to brake and hover. Hold W as you release to redirect toward the camera. Under **T**, adjust free fall pitch, arm spread, thrust recovery turn rate and speed loss per 90°.
+**Cornering.** Keep W held and release Shift before turning. Aim through the exit and press Shift again as the suit lines up. A burst within 30° of your flight path gives the strongest steering assist. It tapers to zero at 60°. Press F or left-click in a tight bend for extra steering through the middle of the spin. **T → Momentum** lets you tune all three assists.
 
-Press **T** to adjust body follow-through and separate hover, cruise and boost jet power. You can also tune gravity, lift speed, drag, turning force, thrust, battery, heat, drone speed and catch radius. Changes survive a retry and reset on reload. Left-click or press F to spin once around the suit’s long axis in either mode. The camera and flight path stay steady. Adjust the duration under T → Spin. The drone is a proximity target and takes no damage.
+**Free fall.** Hold V or the right mouse button to cut all thrusters at any speed, even while hovering. With thrust cut, the suit cools twice as fast. Gravity pulls you down while you keep your existing momentum. Release with no movement keys held to brake and hover. Hold W as you release to redirect toward the camera. Under **T**, adjust free fall pitch, arm spread, thrust recovery turn rate and speed loss per 90°.
+
+Press **T** to adjust body follow-through and separate hover, cruise and boost jet power. You can also tune gravity, lift speed, drag, turning force, thrust, battery, heat, drone speed and catch radius. Changes survive a retry and reset on reload. Left-click or press F to spin once around the suit’s long axis in either mode. The camera stays steady. In Momentum, spinning helps you steer during powered turns. Adjust the duration under T → Spin. The drone is a proximity target and takes no damage.
 
 ### Flight HUD
 

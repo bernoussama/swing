@@ -119,9 +119,10 @@ export function movement(motor,k){
     s.verticalLoad=pending?(loading?s.windup:0):Math.min(previousLoad,s.windup)
     s.vent=loading&&previousLoad<.46&&s.verticalLoad>=.46
     const spinning=s.spin>.08&&s.spin<.92
+    const rollWeight=s.spin<1?Math.sin(Math.PI*s.spin)**2:0
     if(input.momentum){
       // Keep sustained forward boost running through a horizontal windup.
-      motor.step(dt,{...input,boost:boost&&!loading,lift:loading?0:lift,dash,spinning,damage:run.state.damage},k)
+      motor.step(dt,{...input,boost:boost&&!loading,lift:loading?0:lift,dash,spinning,rollWeight,damage:run.state.damage},k)
       run.step(dt,k.clearance==null?{...riskDefaults,...k}:k,spinning)
       s.launch=motor.fired
     }else motor.step(dt,ascent?{...input,ascent}:loading?{...input,lift:0,boost:false}:input,k)
