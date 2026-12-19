@@ -17,7 +17,7 @@ function tower(ctx,cord,{s,y},index,terminal){
   const shell=new Batch().push(x,0,z,turn)
   const detail=new Batch().push(x,0,z,turn)
   if(terminal) {
-    const seats=station(shell,detail,solid,!!index,y)
+    const seats=station(shell,detail,solid,!!index,y,ctx.openPierExit && !index)
     stationPassengers(ctx,seats,x,z,turn)
     ctx.light(...local(0,y-2,-1.5),9.8,0xffcb71,.76)
     ctx.light(...local(-.3,-16.67,index?4.16:2.84),4.6,0xff9957,.93)

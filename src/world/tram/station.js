@@ -52,8 +52,8 @@ function commuters({t,island,floor}) {
 // Local -Z faces the water. Ground and wire share the world Y datum.
 // Return poses separately so the lift and platform can share a single
 // visitor callback, even when only one level is in view.
-export function station(b,trim,solid,island,wire) {
-  const site={b,t:trim,solid,island,wire,floor:wire-7.6}
+export function station(b,trim,solid,island,wire,openExit=false) {
+  const site={b,t:trim,solid,island,wire,openExit,floor:wire-7.6}
   tower(site)
   street(site)
   hall(site)

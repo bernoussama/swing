@@ -250,6 +250,7 @@ const ctx=makeStage(canvas,{sky,art})
 function fit(){ctx.resize(canvas.clientWidth*Math.min(2,devicePixelRatio),canvas.clientHeight*Math.min(2,devicePixelRatio))}
 fit()
 addEventListener('resize',fit)
+ctx.openPierExit=true
 await city(ctx,async n=>{
   progress(.9*n)
   if(n===1) await paintings

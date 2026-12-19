@@ -1,13 +1,13 @@
-# Peregrine
+# Jetverse
 
 From the repository root, run `npm ci` once, then `npx vite --config prototype/vite.config.js`.
 For a static build in `out/propulsion`, run `npx vite build --config prototype/vite.config.js`.
 
 The viewer opens in Study, the raised-palm stance from the supplied reference. Press 1 through 4 for Hover, Boost, Dive and Land. Press 5 to return to Study or 6 to inspect both steering directions in Ascent. Select Land again to replay the impact. Drag to orbit, scroll or pinch to zoom, and press T to tune. Pause freezes the animation while you adjust the suit. Selecting a pose resumes it. Reloading clears slider changes.
 
-## Flight playground
+## Flight
 
-Open `/flight.html` on the same server. It builds the game's full city with its renderer, then flies Peregrine above the summit roof where the race starts. The default mode is **Momentum**. Press **M** to switch to Classic. Both modes share the same collision checks, camera and suit.
+Open `/flight.html` on the same server. It builds the game's full city with its renderer, then flies the Peregrine suit above the summit roof where the race starts. The default mode is **Momentum**. Press **M** to switch to Classic. Both modes share the same collision checks, camera and suit.
 
 ### Momentum
 

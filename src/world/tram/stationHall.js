@@ -175,15 +175,43 @@ function machinery(b,t,x) {
   t.pop()
 }
 
-function terminus({b,t,solid,floor,island}) {
+function liftDoors(b,t,solid,floor){
+  b.box(0,2.137,4.369,3.06,4.274,4.721,teal)
+  solid(0,floor+2.137,4.369,3.06,4.274,4.721)
+  t.push(0,0,2.01,Math.PI)
+  for(const s of sides){
+    t.box(s*.491,1.302,.067,.955,2.604,.185,steel)
+    plate(t,s*.49,1.446,.171,.713,1.714,glass)
+    plate(t,s*.53,1.463,.186,.137,1.574,sky,.243)
+    t.box(s*1.094,1.363,.143,.161,2.726,.236,brass)
+    plate(t,s*.569,.44,.166,.726,.121,nickel)
+  }
+  t.box(0,2.785,.127,2.454,.478,.229,navy)
+  type(t,'EXIT',0,2.785,.25,1.77,.274,lamp)
+  t.box(0,3.214,.064,3.131,.145,.481,brass)
+  seal(t,0,3.785,.041,.397)
+  t.pop()
+}
+
+function terminus({b,t,solid,floor,island,openExit}) {
   const girder=island?teal:oxide
   const city=island?'MANHATTAN':'BROOKLYN'
   const dest=island?'BROOKLYN':'MANHATTAN'
-  b.box(0,5.483,6.876,17.164,10.966,.281,dim)
-  solid(0,floor+5.483,6.876,17.164,10.966,.281,{tag:'bridge'})
+  // The centre three window bays line up with the platform between the tracks.
+  const half=2.1, clear=3.8
+  function wallPanel(x,y,w,h){
+    b.box(x,y,6.876,w,h,.281,dim)
+    solid(x,floor+y,6.876,w,h,.281,{tag:'bridge'})
+  }
+  if(openExit){
+    const sideWidth=8.582-half
+    for(const side of sides) wallPanel(side*(half+sideWidth/2),5.483,sideWidth,10.966)
+    wallPanel(0,(10.966+clear)/2,half*2,10.966-clear)
+  }else wallPanel(0,5.483,17.164,10.966)
   for(let i=-5;i<=5;i++) {
     const x=i*1.525
     for(const [y,h] of [[2.48,3.93],[7.46,5.5]]) {
+      if(openExit&&Math.abs(i)<=1&&y<clear) continue
       plate(t,x,y,7.038,1.378,h,(i+1)%5===0?warm:i%3===0?sky:glass)
       plate(t,x-.522,y+.061,7.051,.19,h-.22,i%2?sky:nickel,.56)
       plate(t,x+.328,y+.47,7.054,.091,h*.57,i%2?mint:sky,.212)
@@ -191,12 +219,24 @@ function terminus({b,t,solid,floor,island}) {
       plate(t,x,y,6.719,1.398,h,(i+1)%3===0?warm:glass)
       plate(t,x,y+.827,6.703,1.398,.092,steel)
     }
-    t.box(x+.731,5.487,6.91,.117,10.964,.461,teal)
-    plate(t,x+.739,5.49,7.161,.058,10.334,brass)
+    const sill=openExit&&Math.abs(x+.731)<half?clear:0
+    t.box(x+.731,5.487+sill/2,6.91,.117,10.964-sill,.461,teal)
+    plate(t,x+.739,5.49+sill/2,7.161,.058,10.334-sill,brass)
   }
   b.box(0,4.567,6.957,17.224,.428,.48,girder)
   b.box(0,10.476,6.951,17.295,.689,.51,girder)
-  t.box(0,.283,6.953,17.135,.598,.356,teal)
+  if(openExit){
+    for(const side of sides){
+      const width=17.135/2-half
+      t.box(side*(half+width/2),.283,6.953,width,.598,.356,teal)
+      t.box(side*(half+.085),clear/2,6.91,.17,clear,.52,teal)
+      t.box(side*(half+.085),clear/2,6.63,.065,clear,.06,brass)
+    }
+    t.push(0,clear+.29,6.69,Math.PI)
+    t.box(0,0,0,4.61,.58,.18,navy)
+    type(t,'EXIT',0,0,.11,1.77,.274,lamp)
+    t.pop()
+  }else t.box(0,.283,6.953,17.135,.598,.356,teal)
   for(const s of sides) {
     const x=s*4.25
     machinery(b,t,x)
@@ -221,21 +261,7 @@ function terminus({b,t,solid,floor,island}) {
   }
   nameBoard(b,t,city,0,5.4,7.272,14.426,1.533)
   solid(0,floor+5.4,7.272,14.426,1.533,.259)
-  b.box(0,2.137,4.369,3.06,4.274,4.721,teal)
-  solid(0,floor+2.137,4.369,3.06,4.274,4.721)
-  t.push(0,0,2.01,Math.PI)
-  for(const s of sides){
-    t.box(s*.491,1.302,.067,.955,2.604,.185,steel)
-    plate(t,s*.49,1.446,.171,.713,1.714,glass)
-    plate(t,s*.53,1.463,.186,.137,1.574,sky,.243)
-    t.box(s*1.094,1.363,.143,.161,2.726,.236,brass)
-    plate(t,s*.569,.44,.166,.726,.121,nickel)
-  }
-  t.box(0,2.785,.127,2.454,.478,.229,navy)
-  type(t,'EXIT',0,2.785,.25,1.77,.274,lamp)
-  t.box(0,3.214,.064,3.131,.145,.481,brass)
-  seal(t,0,3.785,.041,.397)
-  t.pop()
+  if(!openExit) liftDoors(b,t,solid,floor)
   for(const s of sides) {
     b.push(s*7.264,0,5.997,Math.PI)
     t.push(s*7.264,0,5.997,Math.PI)
