@@ -22,13 +22,14 @@ function distance(s,p){
 }
 
 export function risk(motor){
-  const state={saved:0,damage:0,burning:false,exploded:false,proximity:0,event:'',age:0,passes:0}
+  const state={hitAge:Infinity,loss:0,saved:0,damage:0,burning:false,exploded:false,proximity:0,event:'',age:0,passes:0}
   const last=motor.position.clone(), sample=new Vector3(), nearby=[]
   let passing=false, cooldown=0, travel=0
   function step(dt,k,spin){
     const p=motor.position,speed=motor.travel.length(),hit=motor.impact
     const r=k.clearance
     state.age+=dt
+    state.hitAge+=dt
     state.exploded=false
     state.proximity=0
     cooldown=Math.max(0,cooldown-dt)
@@ -69,7 +70,9 @@ export function risk(motor){
     if(hit&&hit.speed>k.safeHit&&state.damage<1){
       const saved=spin&&speed>hit.speed
       const loss=(hit.speed-k.safeHit)*k.damageRate/100*(saved?1-k.spinSave/100:1)
+      state.loss=Math.min(1-state.damage,loss)
       state.damage=Math.min(1,state.damage+loss)
+      state.hitAge=0
       state.exploded=state.damage===1
       state.event=state.exploded?'Pack destroyed':saved?'Spin save':'Impact'
       state.age=0

@@ -45,3 +45,51 @@ nav button:hover{background:#3c4466}
 @media(max-width:1450px){#objective{left:auto;right:16px;transform:none}}
 @media(max-width:900px){#objective{top:55px}nav{flex-wrap:wrap}}
 @media(max-width:420px){nav{gap:2px}nav button{font-size:11px;padding:6px 3px}}
+
+/* Side instruments and a short warning band follow the 1:18 visor shot. */
+body.making :is(#visor,#shock){display:none}
+#visor,#shock{position:absolute;inset:0;pointer-events:none}
+#visor{--cyan:#a1f8ff;--accent:var(--cyan);font:600 clamp(13px,1.05vw,18px) 'Barlow Condensed',sans-serif;
+  font-variant-numeric:tabular-nums;text-transform:uppercase;color:white;text-shadow:0 1px 4px #021225,0 0 8px #03111f}
+#hudToggle[aria-pressed=false]{color:#bbbcc8}
+.cluster{position:absolute;top:30%;width:clamp(143px,12.8vw,220px);line-height:1.1;letter-spacing:.065em;
+  padding:0 0 14px 14px;background:radial-gradient(ellipse 100% 82% at left,#07172dc7,transparent)}
+.port{left:4vw}
+.starboard{right:4vw;text-align:right;padding:0 14px 14px 0;background:radial-gradient(ellipse 100% 82% at right,#07172dc7,transparent)}
+.cluster:before{content:'';position:absolute;top:-12px;bottom:-10px;left:0;width:6px;
+  background:repeating-linear-gradient(to bottom,#ccffffad 0 1px,transparent 1px 7px);
+  border-left:1px solid #b9faffae;mask-image:linear-gradient(transparent,#fff 12% 88%,transparent)}
+.starboard:before{left:auto;right:0;transform:scaleX(-1)}
+.dial{position:relative;padding:9px 0 11px}
+.dial:before{content:'';height:1px;position:absolute;inset:0;background:linear-gradient(90deg,#dbffffb3,transparent);transform:skewY(2deg)}
+.starboard .dial:before{transform:scaleX(-1) skewY(2deg)}
+.dial:after{content:'';position:absolute;left:-16px;top:8px;height:34px;width:3px;background:var(--accent);box-shadow:0 0 9px var(--accent)}
+.starboard .dial:after{left:auto;right:-16px}
+.dial small{display:block;color:#e7faff;font-size:.95em;letter-spacing:.13em}
+.dial strong{font:600 2.05em 'Barlow Condensed',sans-serif;letter-spacing:.02em;line-height:1.08}
+#speed{font-size:2.65em}
+.dial i{display:block;width:80%;margin-top:6px;height:5px;mask:repeating-linear-gradient(90deg,#000 0 8%,transparent 8% 10%);
+  background:linear-gradient(90deg,var(--accent) var(--level),#e1f6ff47 var(--level))}
+.starboard i{margin-left:auto;transform:scaleX(-1)}
+#powerLeft:not(:empty){margin-bottom:6px;color:#ffd8a9}
+#phase,.dial span,#boost strong,#passes{color:var(--accent)}
+.dial span:not(:empty),#passes:not(:empty){display:block;margin-top:5px}
+#boost strong{font-size:1.76em}
+#visor .warn{--accent:#ffac72}
+#warning{position:absolute;top:16%;left:50%;transform:translateX(-50%);width:min(600px,86vw);padding:6px 0;text-align:center;
+  letter-spacing:.14em;background:linear-gradient(90deg,transparent,#075062de,transparent)}
+#warning.warn{background:linear-gradient(90deg,transparent,#a81915c9 36% 64%,transparent)}
+#warning strong{font-size:1.4em}
+#warning span:not(:empty){display:block;color:#fff5d6;margin-top:3px}
+#shock{background:radial-gradient(ellipse at center,#fff8de94,transparent 45%,#ff481679 72%,#ff2310ee),
+  repeating-conic-gradient(from 13deg,#fff8e655 0 .18deg,transparent .2deg 7deg);mask:radial-gradient(ellipse,#0009,transparent 36%,#000 76%)}
+#panel{z-index:2}
+@media(max-width:1550px){#objective{top:16px;right:16px;left:auto;transform:none}}
+@media(max-width:1000px){#objective{top:53px}.cluster{top:32%}#warning{top:18%}}
+@media(max-width:700px){
+  nav{right:8px;gap:2px}nav button{padding:6px 4px;font-size:11px}
+  #objective{font-size:12px;top:69px;right:8px}
+  #visor{font-size:11px}.cluster{width:104px}.port{left:3vw}.starboard{right:3vw}
+  #boost strong{font-size:1.5em}#warning{top:21%}.dial{padding:6px 0 9px}
+}
+@media(max-height:540px){.cluster{top:29%}.dial{padding:4px 0 6px}#keys{display:none}#warning{top:22%}}

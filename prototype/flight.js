@@ -4,7 +4,8 @@ import { city } from '../src/world.js'
 import { suit } from './suit.js'
 import { animator } from './poses.js'
 import { flightMotor, defaults as flight } from './motor.js'
-import { tuning, levels } from './momentum.js'
+import { flightHud } from './hud.js'
+import { tuning, levels, boostStatus } from './momentum.js'
 import { checkpoints } from './checkpoints.js'
 import { editor } from './editor.js'
 import { works } from './works.js'
@@ -22,6 +23,7 @@ import mural from '../art/flight.webp?url'
 // the flight motor and a follow camera. T opens the debug panel.
 
 const find=selector=>document.querySelector(selector)
+const drawHud=flightHud()
 const canvas=find('#scene')
 
 // The paintings normally arrive in the scene pack. Decode them the same way.
@@ -162,7 +164,7 @@ function controls(){
   find('#difficulty').hidden=find('#level').hidden=find('#mission').hidden=!momentum
   find('#mission').textContent='J · '+mission
   find('#keys').textContent=momentum?
-    'W thrust · Hold right mouse / V to cut thrust · A/D strafe · S reverse · Space climb · C dive · X hover · Shift burst / boost · Click / F spin · R retry':classicKeys
+    'W thrust · Hold right mouse / V to cut thrust · A/D strafe · S reverse · Space climb · C dive · X hover · Shift boost · Click / F spin · R retry':classicKeys
   find('#edit').hidden=!momentum
   const made=momentum&&edit.path(mission)
   hunt.reset(momentum&&mission==='Intercept',mission==='Intercept'?made:null)
@@ -186,13 +188,15 @@ addEventListener('keydown',e=>{
   if(!motion||edit.active) return
   if(/^Shift/.test(key)&&!e.repeat){
     shiftAt=performance.now()
-    motion.prepare(read())
+    const input=read()
+    if(!momentum||boostStatus(motor,input,settings)==='Ready') motion.prepare(input)
   }
   if(key==='KeyM'&&!e.repeat) find('#switch').click()
   if(key==='KeyP'&&momentum&&!e.repeat) return find('#edit').click()
   if(key==='KeyL'&&momentum&&!e.repeat) find('#level').click()
   if(key==='KeyJ'&&momentum&&!e.repeat) find('#mission').click()
   if(key==='KeyF'&&!e.repeat) motion.spin()
+  if(key==='KeyH'&&!e.repeat) find('#hudToggle').click()
   if(key==='KeyT'&&!e.repeat) toggle()
   if(key==='KeyR'&&!e.repeat) restart()
   held.add(key)
@@ -296,6 +300,7 @@ find('#edit').onclick=()=>{
   fx.reset()
   trails.reset()
   sound.quiet()
+  rig.showPack(true)
   edit.open(mission==='Intercept'?'Intercept':'Checkpoints',yaw,pitch)
 }
 ctx.prime()
@@ -333,21 +338,13 @@ function restart(){
 const readout=find('#readout')
 function show(input,move){
   const v=motor.travel
-  const percent=n=>Math.round(n*100)+'%'
-  readout.innerHTML=(momentum?[
-    ['Flight',mode],['Speed',v.length().toFixed(1)+' m/s'],
-    ['Vertical',v.y.toFixed(1)+' m/s'],
-    ['Damage',move.risk.damage===1?'Pack offline':percent(move.risk.damage)+(move.risk.burning?' · FIRE':'')],
-    ...(move.risk.passes?[['Near misses',move.risk.passes]]:[]),
-    ...(move.risk.event&&move.risk.age<1.1?[[move.risk.event,move.risk.event==='Near miss'&&move.risk.saved?'+'+move.risk.saved+'%':'']]:[]),
-    ...(motor.drifting?[['Thrusters','Off']]:[]),
-    ...(settings.battery?[['Battery',motor.empty?'Charging':percent(motor.energy)]]:[]),
-    ...(settings.heatEnabled?[['Heat',motor.hot?'Cooling':percent(motor.heat)]]:[])
-  ]:[
+  drawHud(momentum,motor,input,move,settings)
+  if(readout.hidden) return
+  readout.innerHTML=[
     ['Mode',mode],['Speed',v.length().toFixed(1)+' m/s'],['Level',Math.hypot(v.x,v.z).toFixed(1)+' m/s'],
     ['Vertical',v.y.toFixed(1)+' m/s'],['Altitude',(motor.position.y+19.2-.9).toFixed(1)+' m'],
     ['Impact',(move.hitAge<1?move.hitSpeed:0).toFixed(1)+' m/s'],['Surge',motor.surge.length().toFixed(1)+' m/s'],['Thrust',Math.round(motor.thrust*100)+'%'],['Energy','∞'],['FPS',Math.round(fps)]
-  ]).map(([k,value])=>k+'<b>'+value+'</b>').join('<br>')
+  ].map(([k,value])=>k+'<b>'+value+'</b>').join('<br>')
 }
 
 function frame(now){
@@ -378,11 +375,12 @@ function frame(now){
   move.lookPitch=T.MathUtils.radToDeg(pitch)
   move.articulation=settings.articulation
   const firing=move.burstAge<.4
-  const boosting=momentum?motor.phase==='Boost':input.boost&&mode!=='Windup'
-  const powered=!motor.drifting&&(motor.thrust>0||firing)
+  const boosting=momentum?motor.thrust===1:input.boost&&mode!=='Windup'
+  const powered=!motor.drifting&&!motor.empty&&(motor.thrust>0||firing)
   const jet=!powered?0:boosting||firing?settings.boostJet:
     input.z||input.x||input.lift>0?settings.cruiseJet:settings.idleJet
   Object.assign(look,settings,{power:settings.power*jet})
+  rig.showPack(move.risk.damage<1)
   if(move.risk.burning||move.risk.damage===1) look.pack=0
   const pace=Math.min(1,motor.travel.length()/settings.boostSpeed)
   move.speed=pace
@@ -460,7 +458,7 @@ function frame(now){
     mid.lerpVectors(actor.feet[0],actor.feet[1],.5)
     fx.ring(mid,move.dash,settings.ringSize,settings.ringLife,carrier)
   }
-  const emission=!motor.drifting&&settings.trail>0?T.MathUtils.smoothstep(pace,.27,.95)*settings.power:0
+  const emission=powered&&settings.trail>0?T.MathUtils.smoothstep(pace,.27,.95)*settings.power:0
   trails.step(dt,nozzles,emission,settings.trail,move)
   fx.pack(packBone.localToWorld(packPoint.copy(packOffset)),motor.travel,move.risk,dt)
   sound.step(move,motor,settings.volume)

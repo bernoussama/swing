@@ -374,7 +374,6 @@ export async function suit(scene,shared){
   const bone=name=>table.bones[table.index[name]]
   undersuit(table)
   torso(table)
-  pack(table)
   helmet(table)
   const limbs=[]
   for(const s of [-1,1]){
@@ -395,7 +394,15 @@ export async function suit(scene,shared){
       knee:part('lowerleg'),boot,palm,normal,middle:middle.normalize(),
       palmJet:plume(palm,-.025,0,.031,s),soleJet:plume(boot,-.098,.024,.044,s*2)})
   }
+  // Keep the housing last so failure can expose the intact back plate.
+  table.wear(255)
+  pack(table)
   const actor=table.finish(paint(texture,reverse,shared))
+  const {index}=actor.geometry
+  const packStart=index.array.findIndex(i=>actor.userData.parts[i]===255)
+  function showPack(on){
+    actor.geometry.setDrawRange(0,on?index.count:packStart)
+  }
   cavities(actor.geometry)
   if(shared){
     actor.castShadow=true
@@ -405,5 +412,5 @@ export async function suit(scene,shared){
   scene.add(root)
   root.add(asset.scene)
   asset.scene.position.y=-table.joint('hip').y*.001
-  return {root,table,limbs,spine:bone('spine_02'),head:bone('head')}
+  return {root,table,showPack,limbs,spine:bone('spine_02'),head:bone('head')}
 }

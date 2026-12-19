@@ -1,4 +1,4 @@
-import {accelerate, momentumDefaults, ready} from './momentum.js'
+import {accelerate, momentumDefaults, ready, thrustPower} from './momentum.js'
 import {Vector3} from 'three'
 import {geometry} from '../src/game/motion/geometry.js'
 import {body} from '../src/game/motion/body.js'
@@ -140,7 +140,7 @@ export function flightMotor(ctx) {
 
     if(input.momentum) {
       if(input.damage){
-        const power=input.damage>=1?(k.limp??42)/100:1-.32*input.damage
+        const power=thrustPower(input.damage,k)
         for(const name of ['drive','pickup','afterburner','impulse','turnForce']) k[name]*=power
         k.jets-=Math.max(0,k.jets-k.gravity)*(1-power)
       }

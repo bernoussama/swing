@@ -198,7 +198,7 @@ export function movement(motor,k){
     // flip the body head-first. On release the feet swing ahead to brake.
     // The filmed cruise is upright with the feet trailing. Reserve the
     // full forward extension for the boost and the nose-down dive.
-    const cruise=input.momentum&&motor.phase!=='Dive'&&!boost&&!s.launch&&s.burstAge>.4
+    const cruise=input.momentum&&motor.phase!=='Dive'&&motor.thrust!==1&&!s.launch&&s.burstAge>.4
     const lean=cruise?(k.cruiseLean??30):k.boost
     const falling=motor.drifting&&!ground?1:0
     s.fall=M.damp(s.fall,falling,falling?6:10,dt)

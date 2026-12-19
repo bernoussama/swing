@@ -47,6 +47,33 @@ function soft(color,additive=false){
   })
 }
 
+// Break up the orange perimeter while keeping the centre white. Sample
+// in local space so the flame stays attached when the camera turns.
+function flame(color){
+  const mat=soft(color,true)
+  mat.vertexShader=`varying vec3 local, vn, vv;
+    void main(){
+      vec4 mv=modelViewMatrix*vec4(position,1.);
+      local=normal;
+      vn=normalize(normalMatrix*normal);
+      vv=normalize(-mv.xyz);
+      gl_Position=projectionMatrix*mv;
+    }`
+  mat.fragmentShader=`varying vec3 local, vn, vv;
+    uniform vec3 color;
+    uniform float fade;
+    void main(){
+      float facing=max(dot(normalize(vn),normalize(vv)),0.);
+      vec3 p=local*5.;
+      p+=.65*sin(p.yzx*2.1+sin(p.zxy*3.));
+      float turbulence=dot(sin(p)*cos(p.yzx),vec3(.28))+.16*sin(4.*p.x+3.*p.y);
+      float heat=clamp(facing+turbulence*(1.2-facing),0.,1.);
+      float alpha=heat*heat*smoothstep(.1,.75,facing);
+      gl_FragColor=vec4(color*vec3(1.,heat,heat*heat),alpha*fade);
+    }`
+  return mat
+}
+
 // Segmented cyan arcs: a radial band of the disc cut into `count` soft-ended arcs.
 function arcs(count,lo,hi,phase,gap){
   return material(`void main(){
@@ -239,7 +266,7 @@ export function effects(scene){
   // White centre, amber breakup and smoke from the damaged pack in the
   // supplied flight clip at 1:58–2:01. Keep particles in world space.
   const embers=new T.Group()
-  const fire=soft([1.7,.36,.035],true), hot=soft([2,1.4,.5],true)
+  const fire=flame([1.7,.36,.035]), hot=flame([2,1.4,.5])
   const soot=soft([.14,.11,.13])
   soot.uniforms.fade.value=.24
   const particles=Array.from({length:48},(_,i)=>{
@@ -249,10 +276,50 @@ export function effects(scene){
     return {mesh,v:new T.Vector3(),age:Infinity,life:0,size:0}
   })
   scene.add(embers)
+  // At 1:33 the flash precedes the dark fragments. At 2:01 the hot
+  // centre expands and breaks into separate glowing pieces.
+  const shard=new T.BoxGeometry(1,1,1)
+  function rupture(point,velocity){
+    const root=new T.Group()
+    scene.add(root)
+    root.position.copy(point)
+    const core=new T.Mesh(blob,soft([2.6,2.2,1.6],true))
+    const halo=new T.Mesh(blob,flame([2,.48,.04]))
+    root.add(core,halo)
+    const metal=new T.MeshBasicMaterial({color:0x181526})
+    const sparks=material(TRAIL,SPARK[0],SPARK[1])
+    const pieces=Array.from({length:40},(_,i)=>{
+      const chip=i%3===0
+      const m=new T.Mesh(chip?shard:rod,chip?metal:sparks)
+      const dir=new T.Vector3().randomDirection()
+      const speed=chip?3+Math.random()*5:6+Math.random()*12
+      m.quaternion.setFromUnitVectors(Z,dir)
+      root.add(m)
+      return {m,chip,v:dir.multiplyScalar(speed).addScaledVector(velocity,.3),size:.55+Math.random()*.65}
+    })
+    const lifetime=1.15
+    spawn(root,lifetime,s=>{
+      const t=s*lifetime
+      root.position.copy(point).addScaledVector(velocity,.22*t)
+      core.scale.setScalar(.12+.95*ease(Math.min(1,t/.24)))
+      halo.scale.setScalar(.25+1.5*ease(Math.min(1,t/.35)))
+      core.material.uniforms.fade.value=2*Math.max(0,1-t/.38)**2
+      halo.material.uniforms.fade.value=1.15*Math.max(0,1-t/.65)**2
+      sparks.uniforms.fade.value=Math.max(0,1-t/.56)
+      for(const {m,chip,v,size} of pieces){
+        m.position.copy(v).multiplyScalar(t/(1+1.7*t))
+        m.position.y+=t*(chip?1.8-6*t:1-3*t)
+        if(chip){
+          m.rotation.set(t*12*size,t*19,t*9)
+          m.scale.set(.076,.032,.14).multiplyScalar(size*(1-s*s))
+        }else m.scale.set(.012,.012,.58).multiplyScalar(size*Math.max(0,1-t/.56))
+      }
+    })
+  }
   let cursor=0, carry=0
   function pack(point,velocity,risk,dt){
     const blast=risk.exploded
-    if(blast) impact(point,new T.Vector3(0,1,0),1)
+    if(blast) rupture(point,velocity)
     carry+=blast?48:risk.burning?dt*90:risk.damage===1?dt*10:0
     while(carry>=1){
       carry--
@@ -260,12 +327,14 @@ export function effects(scene){
       const smoke=p.mesh.material===soot
       if(!blast&&!risk.burning&&!smoke) continue
       p.mesh.position.copy(point)
+      p.mesh.rotation.set(cursor*1.7,cursor*2.3,cursor*.7)
       p.age=0
       p.life=(.75+Math.random()*.5)*(blast?smoke?1.2:.48:smoke?.62:.19)
-      p.size=(.7+Math.random()*.55)*(blast?.85:smoke?.23:p.mesh.material===hot?.115:.18)
-      p.v.randomDirection().multiplyScalar(blast?2+Math.random()*4:.45)
+      const size=blast?(smoke?.66:.23):smoke?.23:p.mesh.material===hot?.115:.18
+      p.size=(.7+Math.random()*.55)*size
+      p.v.randomDirection().multiplyScalar(blast?.8+Math.random()*2.1:.45)
       p.v.y+=smoke?1.5:1.25
-      if(!blast) p.v.addScaledVector(velocity,.68)
+      p.v.addScaledVector(velocity,blast?.48:.68)
     }
     for(const p of particles){
       p.age+=dt

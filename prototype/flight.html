@@ -10,11 +10,25 @@
 <body>
 <canvas id="scene" aria-label="Flight playground. Click to steer with the mouse."></canvas>
 <div id="loading"><span>Building the city</span><b>0%</b></div>
-<nav><button id="switch"></button><button id="mission"></button><button id="level" title="Change difficulty and restart"></button><button id="edit" title="Edit the course or drone path">P · Edit</button><button id="tune">T · Debug</button></nav>
+<nav><button id="switch"></button><button id="mission"></button><button id="level" title="Change difficulty and restart"></button><button id="edit" title="Edit the course or drone path">P · Edit</button><button id="hudToggle" aria-pressed="true">H · HUD</button><button id="tune">T · Debug</button></nav>
 <div id="objective" hidden></div>
 <div id="marker" hidden><span></span></div>
+<div id="shock" hidden></div>
+<section id="visor" hidden aria-label="Flight instruments">
+  <div class="cluster port">
+    <div class="dial"><small>Speed</small><strong id="speed"></strong> m/s<div id="vertical"></div></div>
+    <div class="dial" id="damage"><small>Damage</small><strong></strong><i></i><span></span></div>
+    <div id="powerLeft"></div><div id="phase"></div><div id="passes"></div>
+  </div>
+  <div class="cluster starboard">
+    <div id="boost" class="dial"><small>Shift · Boost</small><strong></strong><span></span></div>
+    <div id="heat" class="dial"><small>Heat</small><strong></strong><i></i></div>
+    <div id="battery" class="dial"><small>Battery</small><strong></strong><i></i></div>
+  </div>
+  <div id="warning" hidden><strong></strong><span></span></div>
+</section>
 <section id="readout" aria-live="off"></section>
-<p id="keys">WASD move · Mouse look · Space up · Shift + Space launch · C down · Shift tap burst / hold cruise · Click or F spin · R reset · T debug</p>
+<p id="keys">WASD move · Mouse look · Space up · Shift + Space launch · C down · Shift boost · Click or F spin · R reset · T debug</p>
 <aside id="panel" hidden>
   <div class="row"><strong>Debug</strong><button id="close" aria-label="Close debug">×</button></div>
   <form><label id="difficulty">Difficulty · restarts flight

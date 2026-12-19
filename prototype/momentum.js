@@ -29,7 +29,20 @@ export const ready={active:false,reverse:false,drifting:false,redirect:0,coast:0
 // Share of battery (in capacity units) a burst costs, and the heat it adds.
 const BURST_CHARGE=12, BURST_HEAT=.14
 // Hysteresis: after a cutout, wait for this much cooling / recharge.
-const HOT_RESET=.35, EMPTY_RESET=.18
+export const HOT_RESET=.35, EMPTY_RESET=.18
+
+export const thrustPower=(damage,k)=>damage>=1?(k.limp??42)/100:1-.32*damage
+
+export function boostStatus(m,input,k){
+  if(input.drift) return 'Cut off'
+  if(input.hover) return 'Hover lock'
+  if(k.battery&&m.empty) return 'Charging'
+  if(k.heatEnabled&&m.hot) return 'Cooling'
+  if(k.battery&&m.energy*k.capacity<BURST_CHARGE-1e-9) return 'Hold only'
+  return 'Ready'
+}
+export const burstPercent=k=>Math.ceil(100*BURST_CHARGE/k.capacity)
+
 const DIVE_TILT=-1.32
 // Upstream's fall model: a dive pulls 2.15 g, and falls meet terminal drag.
 const DIVE_GRAVITY=2.15, FALL_DRAG_SPEED=30, TERMINAL=105, DIVE_TERMINAL=108
@@ -75,7 +88,7 @@ export function accelerate(m,dt,input,k){
     m.reverse=true
   }
   // A burst is one impulse, refused when it cannot be paid for or is unsafe.
-  if(dash&&!hover&&!m.hot&&!m.empty&&(!k.battery||m.energy*k.capacity>=BURST_CHARGE-1e-9)){
+  if(dash&&boostStatus(m,input,k)==='Ready'){
     v.addScaledVector(dash,k.impulse)
     if(k.battery) m.energy=Math.max(0,m.energy-BURST_CHARGE/k.capacity)
     if(k.heatEnabled) m.heat=Math.min(1,m.heat+BURST_HEAT)

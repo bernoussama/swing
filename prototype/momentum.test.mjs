@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Vector3} from 'three'
-import {accelerate, levels, momentumDefaults, ready, tuning} from './momentum.js'
+import {boostStatus, burstPercent, accelerate, levels, momentumDefaults, ready, tuning} from './momentum.js'
 
 const k = {...momentumDefaults, battery:true}
 
@@ -583,4 +583,25 @@ test('difficulty gates both the initial burst and sustained boost costs',()=>{
     fly(m,4,{},{settings})
     assert.equal(m.hot,false)
   }
+})
+
+test('boost display matches burst admission and distinguishes low charge from lockout',()=>{
+  const dash=new Vector3(0,0,-1)
+  for(const [patch,input,status] of [
+    [{hot:true,heat:.6},{},'Cooling'],
+    [{empty:true,energy:.15},{},'Charging'],
+    [{energy:.1},{},'Hold only'],
+    [{},{drift:true},'Cut off'],
+    [{},{hover:true},'Hover lock'],
+    [{energy:.12},{},'Ready']
+  ]){
+    const m=fresh(new Vector3(),patch)
+    assert.equal(boostStatus(m,input,k),status)
+    accelerate(m,1/60,{...input,dash},k)
+    assert.equal(m.fired,status==='Ready')
+  }
+  const m=fresh(new Vector3(),{energy:.1})
+  accelerate(m,1/60,{boost:true},k)
+  assert.equal(m.phase,'Boost')
+  assert.equal(burstPercent({...k,capacity:40}),30)
 })

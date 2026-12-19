@@ -42,7 +42,10 @@ test('spin protects a glancing blow only, pack burns then explodes once',()=>{
   assert.ok(Math.abs(hit(20,50,true).state.damage/hit(20,50,false).state.damage-.3)<1e-6)
   const run=hit(70,0,true)
   assert.ok(run.state.burning)
+  const first=run.state.loss
   assert.ok(run.step(.016,riskDefaults).exploded)
+  assert.equal(first+run.state.loss,1)
+  assert.equal(run.state.hitAge,0)
   assert.equal(run.state.burning,false)
   assert.equal(run.step(.016,riskDefaults).exploded,false)
   assert.equal(run.state.damage,1)

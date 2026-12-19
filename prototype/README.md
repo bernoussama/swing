@@ -23,6 +23,17 @@ Press **L** or use **T → Difficulty** to change levels and restart. Easy has u
 
 Press **T** to adjust body follow-through and separate hover, cruise and boost jet power. You can also tune gravity, lift speed, drag, turning force, thrust, battery, heat, drone speed and catch radius. Changes survive a retry and reset on reload. Left-click or press F to spin once around the suit’s long axis in either mode. The camera and flight path stay steady. Adjust the duration under T → Spin. The drone is a proximity target and takes no damage.
 
+### Flight HUD
+
+Press **H** to hide or restore the flight instruments. The browser remembers this setting. The left side shows speed, vertical speed, damage and remaining thrust. The right side shows Shift boost, heat on Medium and Hard, and battery on Hard.
+
+- **Cooling** locks boost until heat falls to 35%. Normal thrust still works.
+- **Charging** locks powered flight until the battery reaches 18%.
+- **Hold only** means you can sustain boost but cannot pay for a tap. A tap costs 12 battery units. The HUD shows the percentage required at your current capacity.
+- **Cut off** means V or right mouse is held. Release it to restore thrust. Release X to leave hover lock.
+
+A red flash marks a damaging hit. The warning shows the damage added by that hit. At maximum damage the pack breaks apart. Retry with **R** to restore it.
+
 ### Momentum challenges
 
 Pass within 4 m of a solid at 26 m/s or faster. Stay close for at least 2 m and exit cleanly to earn a near miss. Each pass removes up to 18 percentage points of heat and restores up to 18 points of battery on levels that use them. Easy counts passes. Spin as you resume forward thrust after free fall to retain more speed. Mid-spin, glancing hits do 70% less damage.
