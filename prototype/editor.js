@@ -11,14 +11,14 @@ function save(name,data){
   try{localStorage.setItem(key(name),JSON.stringify(data))}catch{}
 }
 
-export function editor(ctx,motor,actor,draw,finish){
+export function editor(ctx,motor,actor,draw,finish,saved){
   const paths={Intercept:read('Intercept'),Checkpoints:read('Checkpoints')}
   const makers={}
   let current
   function open(name,yaw,pitch){
     const chase=name==='Intercept', data=paths[name]
     const leave=()=>{current.close();current=null;finish(name)}
-    const use=made=>{data.active=made;save(name,data);leave()}
+    const use=made=>{data.active=made;save(name,data);saved?.(name,made?'custom':'default');leave()}
     const resume=!!makers[name]
     current=makers[name]??=maker({
       ctx,chase,game:{actor,motor,t:0,lens:{yaw:-yaw,pitch:-pitch}},

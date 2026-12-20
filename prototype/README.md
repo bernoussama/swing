@@ -7,6 +7,20 @@ For a static build in `out/propulsion`, run `npx vite build --config prototype/v
 
 From the repository root, `npm run build:jetverse` prepares the public site with flight at `/` and the social preview at `/preview.jpg`. After authenticating the Cloudflare CLI for the `bernoussama.com` zone, run `npm run deploy:jetverse` to build and publish to `jet.bernoussama.com`. The separate `prototype/deploy` project pins `cf` and does not use Swingverse’s Wrangler configuration.
 
+### Analytics
+
+On `jet.bernoussama.com`, Jetverse loads the supported tracker:
+
+```html
+<script defer src="https://stats.bernoussama.com/a.js" data-website-id="01a294e3-e641-714d-a04b-57792f664049" data-domains="jet.bernoussama.com"></script>
+```
+
+The website ID lives in [`umami.js`](umami.js). Local and test sessions do not inject the script. Gameplay events go through `window.umami.track` after the script loads. Tracking never throws into the game.
+
+Tracked events: a visit on the title screen, the chosen city, a successful flight start, Momentum/Classic mode, the current mission, difficulty, course-maker use, and mission outcomes. Outcomes include Intercept catch time, Checkpoints finish time, checkpoint depth, whether the course was custom, and retries or a wrecked pack. Each outcome also sends one `run` line that keeps city, mode, mission, course, difficulty, result, time and checkpoint depth together, because the stats dashboard lists each property on its own. The client does not send key presses, identifiers, custom orb coordinates or per-frame data. Leaderboards are out of scope.
+
+Run `node --test prototype/umami.test.mjs` for the mocked analytics checks.
+
 The viewer opens in Study, the raised-palm stance from the supplied reference. Press 1 through 4 for Hover, Boost, Dive and Land. Press 5 to return to Study or 6 to inspect both steering directions in Ascent. Select Land again to replay the impact. Drag to orbit, scroll or pinch to zoom, and press T to tune. Pause freezes the animation while you adjust the suit. Selecting a pose resumes it. Reloading clears slider changes.
 
 ## Flight

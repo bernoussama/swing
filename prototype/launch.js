@@ -1,9 +1,12 @@
+import {visit,track} from './umami.js'
+
 const launch=document.querySelector('#launch')
 const guide=document.querySelector('#guidebook')
 const loading=document.querySelector('#loading')
 const start=document.querySelector('#start')
 const url=new URL(location.href)
 const city=url.searchParams.get('map')
+visit()
 if(city==='sunset'||(!city&&url.pathname.startsWith('/flight'))){
   document.querySelector('[value="sunset"]').checked=true
 }
@@ -20,8 +23,10 @@ document.addEventListener('keydown',e=>{
 
 // Load only the selected city, after the player starts.
 await new Promise(resolve=>{start.onclick=resolve})
-url.searchParams.set('map',document.querySelector('[name="city"]:checked').value)
+const chosen=document.querySelector('[name="city"]:checked').value
+url.searchParams.set('map',chosen)
 history.replaceState(null,'',url)
+track('city',{city:chosen})
 document.querySelector('#choices').hidden=true
 loading.hidden=false
 try{

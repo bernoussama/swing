@@ -20,6 +20,7 @@ import { effects } from './effects.js'
 import sundown from '../art/sundown.webp?url'
 import east from '../art/east.webp?url'
 import mural from '../art/flight.webp?url'
+import {track as trackEvent} from './umami.js'
 
 const world=island?import('../src/island/index.js'):import('../src/world.js')
 
@@ -273,7 +274,9 @@ const mapButton=find('#map')
 mapButton.textContent=island?'Sunset City':'Manhattan'
 mapButton.onclick=()=>{
   const url=new URL(location.href)
-  url.searchParams.set('map',island?'sunset':'manhattan')
+  const next=island?'sunset':'manhattan'
+  url.searchParams.set('map',next)
+  trackEvent('city',{city:next})
   location.assign(url)
 }
 loading.querySelector('span').textContent='Building '+(island?'Manhattan':'Sunset City')
@@ -309,8 +312,8 @@ carrier.add(rig.root)
 const track=targetMarker(find('#marker'))
 const race=checkpoints(ctx,motor,track)
 const hunt=intercept(scene,rig,motor,settings,track)
-find('#switch').onclick=()=>{momentum=!momentum;restart()}
-find('#mission').onclick=()=>{mission=missions[(missions.indexOf(mission)+1)%missions.length];restart()}
+find('#switch').onclick=()=>{momentum=!momentum;restart();trackEvent('mode',session())}
+find('#mission').onclick=()=>{mission=missions[(missions.indexOf(mission)+1)%missions.length];restart();trackEvent('mission',session())}
 find('#tune').onclick=toggle
 // The animator reads `look`: the tuned settings with jet length following thrust.
 const look={...settings}
@@ -336,7 +339,9 @@ const edit=editor(ctx,motor,actor,(p,heading,dt,first)=>{
   carrier.rotation.set(0,Math.PI+heading,0)
   Object.assign(look,settings)
   pose('Hover',t,dt,first,{pitch:0,speed:0})
-},name=>{mission=name;restart()})
+},name=>{mission=name;restart();trackEvent('mission',session())},(name,action)=>{
+  trackEvent('maker',{...session(),action,mission:name})
+})
 const maps=navigation(ctx,motor,race,hunt,edit,()=>{
   held.clear()
   dragging=false
@@ -348,6 +353,7 @@ const maps=navigation(ctx,motor,race,hunt,edit,()=>{
   const heading=yaw
   mission='Free flight'
   restart()
+  trackEvent('mission',session())
   motor.position.set(x,y+2.4,z)
   carrier.position.copy(motor.position)
   yaw=heading
@@ -362,7 +368,9 @@ find('#edit').onclick=()=>{
   trails.reset()
   sound.quiet()
   rig.showPack(true)
-  edit.open(mission==='Intercept'?'Intercept':'Checkpoints',yaw,pitch)
+  const made=mission==='Intercept'?'Intercept':'Checkpoints'
+  trackEvent('maker',{...session(),action:'open',mission:made})
+  edit.open(made,yaw,pitch)
 }
 ctx.prime()
 loading.querySelector('span').textContent='Starting flight'
@@ -371,9 +379,58 @@ progress(1)
 const target=new T.Vector3(), desired=new T.Vector3(), view=new T.Vector3()
 let t=0, previous=performance.now(), mode='Hover'
 let kick=0, chase=0, fresh=true
+let reportedOutcome=''
+let runLive=false
+const cityName=island?'manhattan':'sunset'
+function seconds(value){
+  return Math.round((Number(value)||0)*100)/100
+}
+function courseName(){
+  if(!momentum) return 'Classic'
+  if(mission==='Free flight') return 'Free flight'
+  if(edit.path(mission)) return 'Custom'
+  if(mission==='Checkpoints') return island?'Island Run':'Summit Run'
+  return island?'Midtown':'Waterfront'
+}
+function session(){
+  return {
+    city:cityName,
+    mode:momentum?'Momentum':'Classic',
+    mission:momentum?mission:'Classic',
+    level:level.value,
+    course:courseName(),
+    custom:!!(momentum&&edit.path(mission))
+  }
+}
+function runStats(){
+  if(momentum&&mission==='Intercept') return {time:seconds(hunt.elapsed)}
+  if(momentum&&mission==='Checkpoints'&&race.run){
+    const total=race.run.course.length
+    const reached=race.run.state==='done'?total:race.run.mark
+    const time=race.run.state==='done'&&race.run.splits.length?race.run.splits.at(-1)/100:race.run.elapsed
+    return {time:seconds(time),reached,total}
+  }
+  return {}
+}
+function runLabel(result,stats){
+  const current=session()
+  const parts=[current.city,current.mode,current.mission,current.course,current.level]
+  if(current.custom) parts.push('custom')
+  if(result) parts.push(result)
+  if(stats.time!=null) parts.push(stats.time+'s')
+  if(stats.reached!=null) parts.push(stats.reached+'/'+stats.total)
+  return parts.join(' · ')
+}
+function reportOutcome(result){
+  if(reportedOutcome===mission) return
+  reportedOutcome=mission
+  const stats=runStats()
+  trackEvent('mission-outcome',{...session(),result,...stats,run:runLabel(result,stats)})
+}
 const sole=new T.Vector3()
 const down=new T.Vector3(0,-1,0), mid=new T.Vector3()
 function restart(){
+  if(runLive&&!reportedOutcome) reportOutcome('retry')
   motor.reset()
   const made=momentum&&edit.path(mission)
   if(made) motor.position.copy(made.start)
@@ -394,6 +451,8 @@ function restart(){
     pitch=island?-1.33:-1.12
   }
   held.clear()
+  reportedOutcome=''
+  runLive=true
 }
 
 const readout=find('#readout')
@@ -556,12 +615,17 @@ function frame(now){
 
   if(momentum&&mission==='Checkpoints') race.step(dt,camera)
   else hunt.step(dt,camera)
+  if(momentum&&mission==='Intercept'&&hunt.caught) reportOutcome('complete')
+  if(momentum&&mission==='Checkpoints'&&race.run?.state==='done') reportOutcome('complete')
+  if(move.risk.damage===1) reportOutcome('wrecked')
   ctx.render(t,dt,motor.position,actor)
   measure(now)
   show(input,move)
   maps.draw(t,dt)
 }
 restart()
+trackEvent('flight-start',session())
+level.onchange=()=>{level.blur();difficulty();restart();trackEvent('difficulty',session())}
 await new Promise(requestAnimationFrame)
 frame(performance.now())
 progress(1)
