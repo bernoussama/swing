@@ -1,8 +1,9 @@
 import {maker} from './maker/maker.js'
 import {loop} from './pursuit.js'
 import {Vector3} from 'three'
+import {island} from './flight-map.js'
 
-const key=name=>'peregrine-path-'+name
+const key=name=>(island?'peregrine-path-manhattan-':'peregrine-path-')+name
 function read(name){
   try{return JSON.parse(localStorage.getItem(key(name)))??{}}catch{return {}}
 }

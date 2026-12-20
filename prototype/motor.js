@@ -2,7 +2,9 @@ import {accelerate, momentumDefaults, ready, thrustPower} from './momentum.js'
 import {Vector3} from 'three'
 import {geometry} from '../src/game/motion/geometry.js'
 import {body} from '../src/game/motion/body.js'
-import {start} from '../src/game/routes/course.js'
+import {course} from './flight-map.js'
+
+const {start}=course
 
 // Both cruise and burst pass through the city's swept body collision.
 //

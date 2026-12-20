@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { makeRenderer, makeStage } from '../src/render/index.js'
-import { city } from '../src/world.js'
+import { island } from './flight-map.js'
 import { suit } from './suit.js'
 import { animator } from './poses.js'
 import { flightMotor, defaults as flight } from './motor.js'
@@ -18,6 +18,8 @@ import { effects } from './effects.js'
 import sundown from '../art/sundown.webp?url'
 import east from '../art/east.webp?url'
 import mural from '../art/flight.webp?url'
+
+const world=island?import('../src/island/index.js'):import('../src/world.js')
 
 // Phase 1 flight playground: the game's city and renderer, the Peregrine suit,
 // the flight motor and a follow camera. T opens the debug panel.
@@ -244,6 +246,14 @@ function read(){
 }
 
 const loading=find('#loading')
+const mapButton=find('#map')
+mapButton.textContent=island?'Sunset City':'Manhattan'
+mapButton.onclick=()=>{
+  const url=new URL(location.href)
+  url.searchParams.set('map',island?'sunset':'manhattan')
+  location.assign(url)
+}
+loading.querySelector('span').textContent='Jetverse · Building '+(island?'Manhattan':'Sunset City')
 function progress(n){loading.querySelector('b').textContent=Math.round(n*100)+'%'}
 
 const sky=new T.Texture(), art={east:new T.Texture(),flight:new T.Texture()}
@@ -252,12 +262,13 @@ const ctx=makeStage(makeRenderer(canvas),{sky,art})
 function fit(){ctx.resize(canvas.clientWidth*Math.min(2,devicePixelRatio),canvas.clientHeight*Math.min(2,devicePixelRatio))}
 fit()
 addEventListener('resize',fit)
-ctx.openPierExit=true
+ctx.openPierExit=!island
+const city=island?(await world).island:(await world).city
 await city(ctx,async n=>{
   progress(.9*n)
   if(n===1) await paintings
 })
-works(ctx)
+if(!island) works(ctx)
 const motor=flightMotor(ctx)
 const {u,scene,camera}=ctx
 
@@ -336,7 +347,7 @@ function restart(){
   }else if(momentum&&mission==='Checkpoints'){
     const first=race.target
     yaw=Math.atan2(first.x-motor.position.x,motor.position.z-first.z)
-    pitch=-1.12
+    pitch=island?-1.33:-1.12
   }
   held.clear()
 }

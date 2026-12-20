@@ -1,12 +1,13 @@
 import {Line3, Vector3} from 'three'
-import {legs as upstreamLegs, rings as upstream, start, title, version, margin} from '../src/game/routes/course.js'
+import {course as mapCourse,island} from './flight-map.js'
 import {spheres} from '../src/game/routes/spheres.js'
 
 import {crossing,tunnel,gantry,entrance,exit} from './works.js'
 
-export const rings=[upstream[0],crossing,[74,5,-173,15],...tunnel,[225,5,-173,12],
+const {legs:upstreamLegs,rings:upstream,start,title,version,margin}=mapCourse
+export const rings=island?upstream:[upstream[0],crossing,[74,5,-173,15],...tunnel,[225,5,-173,12],
   gantry,entrance,exit,[463,7,-127,14],...upstream.slice(4)]
-const legs=[{name:'The Drop',end:1},{name:'Waterfront',end:2},{name:'The Tunnel',end:6},{name:'Power Station',end:10},
+const legs=island?upstreamLegs:[{name:'The Drop',end:1},{name:'Waterfront',end:2},{name:'The Tunnel',end:6},{name:'Power Station',end:10},
   ...upstreamLegs.slice(2).map(({name,end})=>({name,end:end+7}))]
 const course=rings.map(([x,y,z,r,kind])=>({x,y,z,r,axis:kind==='sphere'?null:kind,point:new Vector3(x,y,z)}))
 const baseKey='peregrine-tunnel-'+version
@@ -61,7 +62,7 @@ export function checkpoints(ctx,motor,track){
     race=summit(motor,made)
     run=race.run
     course=run.course
-    const next=custom?'flight-'+level+JSON.stringify(made):level==='Medium'?baseKey:baseKey+'-'+level
+    const next=custom?(island?'flight-manhattan-':'flight-')+level+JSON.stringify(made):level==='Medium'?baseKey:baseKey+'-'+level
     if(next!==key){
       key=next
       best=null
