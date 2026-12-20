@@ -7,7 +7,7 @@ import { suit } from './suit.js'
 import { animator } from './poses.js'
 import { flightMotor, defaults as flight } from './motor.js'
 import { flightHud } from './hud.js'
-import { tuning, levels, boostStatus } from './momentum.js'
+import { momentumDefaults, levels, boostStatus } from './momentum.js'
 import { checkpoints } from './checkpoints.js'
 import { editor } from './editor.js'
 import { works } from './works.js'
@@ -15,7 +15,7 @@ import { intercept, targetMarker } from './intercept.js'
 import { movement, spinTime } from './motion.js'
 import { wake } from './wake.js'
 import { flightSound } from './sound.js'
-import { riskTuning } from './risk.js'
+import { riskDefaults } from './risk.js'
 import { effects } from './effects.js'
 import sundown from '../art/sundown.webp?url'
 import east from '../art/east.webp?url'
@@ -40,123 +40,40 @@ async function painting(url,map){
   map.needsUpdate=true
 }
 
-// Every tunable constant: [key, label, default, min, max, step, group].
-const fields=[
-  ['volume','Flight volume',.38,0,1,.01,'Audio'],
-  ...riskTuning.map(row=>[...row,'Damage and near misses']),
-  ...tuning.map(row=>[...row,'Momentum']),
-  ['droneSpeed','Drone speed (m/s)',80,15,110,1,'Intercept'],
-  ['capture','Catch radius (m)',10,3,25,1,'Intercept'],
-  ['speed','Cruise speed (m/s)',flight.speed,4,60,1,'Flight'],
-  ['boostSpeed','Boost speed (m/s)',flight.boostSpeed,10,150,1,'Flight'],
-  ['climb','Climb rate (m/s)',flight.climb,2,40,1,'Flight'],
-  ['accel','Acceleration',flight.accel,.5,15,.1,'Flight'],
-  ['brake','Hover settle',flight.brake,.3,15,.1,'Flight'],
-  ['vectoring','Ascent steering',.58,.1,1,.01,'Flight'],
-  ['burstSpeed','Burst speed (m/s)',45,10,120,1,'Burst'],
-  ['surgeDecay','Burst fade',flight.surgeDecay,.5,10,.1,'Burst'],
-  ['ignition','Vertical ignition (s)',.42,.15,.8,.01,'Burst'],
-  ['windup','Launch windup (s)',.22,.05,.45,.01,'Burst'],
-  ['repeatWindup','Repeat boost windup (s)',.08,.02,.22,.01,'Burst'],
-  ['ringSize','Ring size (m)',2.6,.5,8,.1,'Burst'],
-  ['ringLife','Ring life (s)',.38,.1,3,.02,'Burst'],
-  ['spinTime','Spin duration (s)',spinTime,.2,1.6,.05,'Spin'],
-  ['distance','Hover distance',3.9,2,16,.1,'Camera'],
-  ['chase','Cruise distance',6.3,3,13,.1,'Camera'],
-  ['height','Height',.52,-1,4,.05,'Camera'],
-  ['fov','Field of view',50,30,90,1,'Camera'],
-  ['sensitivity','Mouse sensitivity',.0022,.0005,.006,.0001,'Camera'],
-  ['fovKick','Burst FOV kick',18,0,40,1,'Camera'],
-  ['fovSpeed','Speed FOV',13,0,25,1,'Camera'],
-  ['riseDistance','Climb distance',3.5,2.5,7,.1,'Camera'],
-  ['sky','Climb view (°)',32,0,60,1,'Camera'],
-  ['roll','Camera roll',.35,0,1,.01,'Camera'],
-  ['stopTime','Air brake (s)',.68,.25,1.4,.01,'Body'],
-  ['articulation','Body follow-through',1,0,1.5,.05,'Body'],
-  ['knee','Knee lift (°)',74,0,95,1,'Body'],
-  ['lean','Side lean (°)',56,0,80,1,'Body'],
-  ['hipLag','Hip counter-lean',.56,0,1,.01,'Body'],
-  ['reach','Outside arm (°)',51,0,70,1,'Body'],
-  ['bank','Bank angle',46,0,70,1,'Body'],
-  ['turn','Body turn rate',10,1,20,.5,'Body'],
-  ['fallLean','Free fall pitch (°)',68,35,90,1,'Body'],
-  ['fallSpread','Free fall arm spread (°)',64,30,85,1,'Body'],
-  ['fastLean','Fast cruise pitch (°)',82,45,90,1,'Body'],
-  ['brakeSpread','Brake arm flare (°)',60,25,72,1,'Body'],
-  ['cruiseLean','Slow cruise pitch (°)',30,10,85,1,'Body'],
-  ['boost','Boost pitch',86,35,100,1,'Body'],
-  ['dive','Dive pitch',145,100,180,1,'Body'],
-  ['spread','Hover arm angle',14,8,70,1,'Body'],
-  ['bob','Hover amplitude',.045,0,.2,.005,'Body'],
-  ['response','Pose response',10,1,14,.5,'Body'],
-  ['anticipation','Brace ahead (s)',.16,0,.3,.01,'Contact'],
-  ['recovery','Recovery time (s)',.65,.3,1.4,.05,'Contact'],
-  ['recoil','Recoil (°)',29,0,45,1,'Contact'],
-  ['shake','Camera impact',.65,0,1.5,.05,'Contact'],
-  ['sparks','Impact effects',1,0,1.5,.05,'Contact'],
-  ['rush','Speed lines',.55,0,1,.05,'Jets'],
-  ['wash','Launch vapor',1,0,1.5,.05,'Jets'],
-  ['pack','Back thrust',.67,0,1.5,.05,'Jets'],
-  ['palm','Palm thrust',.85,0,1.5,.05,'Jets'],
-  ['glow','Exhaust glow',1,0,2,.05,'Jets'],
-  ['trail','Trail duration (s)',0,0,.45,.01,'Jets'],
-  ['idleJet','Hover jet power',.85,.25,1.5,.05,'Jets'],
-  ['cruiseJet','W jet power',1.1,.3,2,.05,'Jets'],
-  ['boostJet','Boost jet power',1.6,.5,2.5,.05,'Jets'],
-  ['power','Jet length',1,0,2,.05,'Jets'],
-  ['width','Jet width',1,.25,2,.05,'Jets'],
-  ['hands','Hand size',1,.6,1.6,.01,'Suit'],
-  ['feet','Boot size',1,.65,1.5,.01,'Suit'],
-  ['legs','Leg length',1,.8,1.2,.01,'Suit']
-]
-const settings={}
-let group
-for(const [key,title,value,min,max,step,section] of fields){
-  if(section!==group){
-    group=section
-    find('form').insertAdjacentHTML('beforeend','<h3>'+section+'</h3>')
-  }
-  const label=document.createElement('label')
-  label.innerHTML=title+'<output></output><input type="range">'
-  const slider=label.querySelector('input')
-  Object.assign(slider,{min,max,step,defaultValue:value,name:key})
-  slider.oninput=()=>{
-    settings[key]=slider.valueAsNumber
-    label.querySelector('output').value=slider.value
-  }
-  slider.oninput()
-  find('form').append(label)
+const settings={
+  ...flight,...momentumDefaults,...riskDefaults,
+  volume:.38,droneSpeed:80,capture:10,vectoring:.58,
+  burstSpeed:45,ignition:.42,windup:.22,repeatWindup:.08,
+  ringSize:2.6,ringLife:.38,spinTime,distance:3.9,
+  chase:6.3,height:.5,fov:50,sensitivity:.0022,
+  fovKick:18,fovSpeed:13,riseDistance:3.5,sky:32,
+  roll:.35,stopTime:.68,articulation:1,knee:74,
+  lean:56,hipLag:.56,reach:51,bank:46,
+  turn:10,fallLean:68,fallSpread:64,fastLean:82,
+  brakeSpread:60,cruiseLean:30,boost:86,dive:145,
+  spread:14,bob:.045,response:10,anticipation:.16,
+  recovery:.65,recoil:29,shake:.65,sparks:1,
+  rush:.55,wash:1,pack:.65,palm:.85,
+  glow:1,trail:0,idleJet:.85,cruiseJet:1.1,
+  boostJet:1.6,power:1,width:1,hands:1,
+  feet:1,legs:1,
 }
-const level=find('select[name=level]')
+let level='Medium'
+const tools=__JET_DEV__ ? (await import('./dev.js')).tools(settings,cancelDrift,changeLevel) : null
 function difficulty(){
-  Object.assign(settings,levels[level.value])
-  find('#level').textContent='L · '+level.value
-  for(const name of ['capacity','regen','heating','heatReset','cooling','cutCooling']){
-    const enabled=name==='capacity'||name==='regen'?settings.battery:settings.heatEnabled
-    find('form').elements[name].parentElement.hidden=!enabled
-  }
+  Object.assign(settings,levels[level])
+  find('#level').textContent='L · '+level
+  tools?.sync(level)
+}
+function changeLevel(next){
+  level=next
+  difficulty()
+  restart()
+  trackEvent('difficulty',session())
 }
 difficulty()
-level.onchange=()=>{level.blur();difficulty();restart()}
-find('#level').onclick=()=>{
-  level.selectedIndex=(level.selectedIndex+1)%level.length
-  level.onchange()
-}
-find('#defaults').onclick=()=>{
-  const prior=level.value
-  find('form').reset()
-  for(const slider of find('form').elements) slider.oninput?.()
-  if(prior!==level.value) level.onchange()
-}
-const panel=find('#panel')
-function toggle(){
-  panel.hidden=!panel.hidden
-  if(!panel.hidden){
-    cancelDrift()
-    document.exitPointerLock?.()
-  }
-}
-find('#close').onclick=toggle
+const difficulties=Object.keys(levels)
+find('#level').onclick=()=>changeLevel(difficulties[(difficulties.indexOf(level)+1)%difficulties.length])
 
 // Keyboard and mouse. The view turns with pointer lock, or by dragging.
 const sound=flightSound()
@@ -173,20 +90,20 @@ find('#help').onclick=()=>{
   sound.quiet()
   guide.showModal()
 }
-const stats=find('#stats')
 const missions=['Intercept','Checkpoints','Free flight']
 let momentum=true, mission=missions[0]
 const classicKeys=find('#keys').textContent
 function controls(){
   find('#switch').textContent=momentum?'M · Momentum':'M · Classic'
-  find('#difficulty').hidden=find('#level').hidden=find('#mission').hidden=!momentum
+  if(tools) find('#difficulty').hidden=!momentum
+  find('#level').hidden=find('#mission').hidden=!momentum
   find('#mission').textContent='J · '+mission
   find('#keys').textContent=momentum?
     'W thrust · Hold right mouse / V to cut thrust · A/D strafe · S reverse · Space climb · C dive · X hover · Shift boost · Click / F spin · R retry':classicKeys
   find('#edit').hidden=!momentum
   const made=momentum&&edit.path(mission)
   hunt.reset(momentum&&mission==='Intercept',mission==='Intercept'?made:null)
-  race.reset(momentum&&mission==='Checkpoints',level.value,made)
+  race.reset(momentum&&mission==='Checkpoints',level,made)
 }
 let cancelExit=false
 function cancelDrift(){
@@ -197,17 +114,7 @@ function cancelDrift(){
 let yaw=0, pitch=0, dragging=false, classicShiftAt=-1e9, motion
 addEventListener('keydown',e=>{
   if(guide.open||!motion) return
-  if(e.code==='F3'){
-    e.preventDefault()
-    if(!e.repeat) stats.hidden=!stats.hidden
-    return
-  }
-  // A focused slider keeps its own arrow keys. Every other key flies.
-  if(e.target===level) return
-  if(e.target.tagName==='INPUT'){
-    if(/^(Arrow|Home|End|Page)/.test(e.code)) return
-    e.target.blur()
-  }
+  if(tools?.key(e)) return
   const key=e.code
   if(!motion||edit.active) return
   if(key===MAP_KEY&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
@@ -226,7 +133,7 @@ addEventListener('keydown',e=>{
   if(key==='KeyJ'&&momentum&&!e.repeat) find('#mission').click()
   if(key==='KeyF'&&!e.repeat) motion.spin()
   if(key==='KeyH'&&!e.repeat) find('#hudToggle').click()
-  if(key==='KeyT'&&!e.repeat) toggle()
+  if(__JET_DEV__&&key==='KeyT'&&!e.repeat) tools.toggle()
   if(key==='KeyR'&&!e.repeat) restart()
   held.add(key)
   if(key==='Space') e.preventDefault()
@@ -245,8 +152,9 @@ document.addEventListener('pointerlockchange',()=>{
   if(!document.pointerLockElement) cancelDrift()
 })
 canvas.addEventListener('mousedown',e=>{
-  if(e.button===2&&momentum&&panel.hidden) held.add('MouseRight')
-  if(e.button!==0||!panel.hidden||!motion) return
+  if(tools&&!tools.panel.hidden) return
+  if(e.button===2&&momentum) held.add('MouseRight')
+  if(e.button!==0||!motion) return
   motion.spin()
   if(document.pointerLockElement!==canvas) canvas.requestPointerLock?.()
 })
@@ -314,7 +222,6 @@ const race=checkpoints(ctx,motor,track)
 const hunt=intercept(scene,rig,motor,settings,track)
 find('#switch').onclick=()=>{momentum=!momentum;restart();trackEvent('mode',session())}
 find('#mission').onclick=()=>{mission=missions[(missions.indexOf(mission)+1)%missions.length];restart();trackEvent('mission',session())}
-find('#tune').onclick=toggle
 // The animator reads `look`: the tuned settings with jet length following thrust.
 const look={...settings}
 const pose=animator(rig,look)
@@ -347,7 +254,7 @@ const maps=navigation(ctx,motor,race,hunt,edit,()=>{
   dragging=false
   motion.cancel()
   sound.quiet()
-  panel.hidden=true
+  if(tools) tools.panel.hidden=true
   document.exitPointerLock?.()
 },([x,y,z])=>{
   const heading=yaw
@@ -360,7 +267,7 @@ const maps=navigation(ctx,motor,race,hunt,edit,()=>{
 })
 find('#edit').onclick=()=>{
   held.clear()
-  panel.hidden=true
+  if(tools) tools.panel.hidden=true
   document.exitPointerLock?.()
   hunt.reset(false)
   race.reset(false)
@@ -397,7 +304,7 @@ function session(){
     city:cityName,
     mode:momentum?'Momentum':'Classic',
     mission:momentum?mission:'Classic',
-    level:level.value,
+    level,
     course:courseName(),
     custom:!!(momentum&&edit.path(mission))
   }
@@ -456,30 +363,6 @@ function restart(){
 }
 
 const readout=find('#readout')
-let sampleStart,frames=0,fps='—'
-document.addEventListener('visibilitychange',()=>{sampleStart=undefined})
-function measure(now){
-  // Use real frame intervals, not the physics timestep capped at 100 ms.
-  if(sampleStart===undefined){
-    sampleStart=now
-    frames=0
-    return
-  }
-  frames++
-  const elapsed=now-sampleStart
-  if(elapsed<500) return
-  const ms=elapsed/frames
-  fps=Math.round(1000/ms)
-  sampleStart=now
-  frames=0
-  if(stats.hidden) return
-  const {calls,triangles}=ctx.renderer.info.render
-  find('#fps').textContent=fps
-  find('#frameTime').textContent=ms.toFixed(1)+' ms'
-  find('#calls').textContent=calls.toLocaleString()
-  find('#triangles').textContent=triangles.toLocaleString()
-  find('#gpu').textContent=Math.round(ctx.held().total/1048576)+' MiB'
-}
 function show(input,move){
   const v=motor.travel
   drawHud(momentum,motor,input,move,settings)
@@ -487,7 +370,7 @@ function show(input,move){
   readout.innerHTML=[
     ['Mode',mode],['Speed',v.length().toFixed(1)+' m/s'],['Level',Math.hypot(v.x,v.z).toFixed(1)+' m/s'],
     ['Vertical',v.y.toFixed(1)+' m/s'],['Altitude',(motor.position.y+19.2-.9).toFixed(1)+' m'],
-    ['Impact',(move.hitAge<1?move.hitSpeed:0).toFixed(1)+' m/s'],['Surge',motor.surge.length().toFixed(1)+' m/s'],['Thrust',Math.round(motor.thrust*100)+'%'],['Energy','∞'],['FPS',fps]
+    ...(__JET_DEV__?[['Impact',(move.hitAge<1?move.hitSpeed:0).toFixed(1)+' m/s'],['Surge',motor.surge.length().toFixed(1)+' m/s'],['Thrust',Math.round(motor.thrust*100)+'%'],['Energy','∞'],['FPS',tools.fps]]:[])
   ].map(([k,value])=>k+'<b>'+value+'</b>').join('<br>')
 }
 
@@ -496,7 +379,7 @@ function frame(now){
   const dt=Math.min(.1,(now-previous)/1000)
   previous=now
   if(!dt) return
-  if(edit.active||maps.open||guide.open) sampleStart=undefined
+  if(edit.active||maps.open||guide.open) tools?.pause()
   if(guide.open) return
   if(edit.active) return edit.frame(dt)
   if(maps.open) return maps.update(t,dt,actor)
@@ -619,13 +502,12 @@ function frame(now){
   if(momentum&&mission==='Checkpoints'&&race.run?.state==='done') reportOutcome('complete')
   if(move.risk.damage===1) reportOutcome('wrecked')
   ctx.render(t,dt,motor.position,actor)
-  measure(now)
+  tools?.measure(now,ctx)
   show(input,move)
   maps.draw(t,dt)
 }
 restart()
 trackEvent('flight-start',session())
-level.onchange=()=>{level.blur();difficulty();restart();trackEvent('difficulty',session())}
 await new Promise(requestAnimationFrame)
 frame(performance.now())
 progress(1)

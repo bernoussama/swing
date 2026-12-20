@@ -1,5 +1,7 @@
 # Jetverse
 
+The suit viewer, **T** tuning panel, **F3** performance overlay and collision visualization (`?hits=1`) are local dev-server tools only. All builds, including beta, omit them. Players can change difficulty with **L**.
+
 From the repository root, run `npm ci` once, then `npx vite --config prototype/vite.config.js`.
 For a static build in `out/propulsion`, run `npx vite build --config prototype/vite.config.js`.
 

@@ -1760,7 +1760,7 @@ export async function island(ctx,progress) {
     for (const l of raised) l.first(camera.position)
   })
   // A development view of the collision, only with ?hits=1 in the address.
-  if (/[?&]hits=1(&|$)/.test(location.search)) {
+  if ((typeof __JET_DEV__ === 'undefined' || __JET_DEV__) && /[?&]hits=1(&|$)/.test(location.search)) {
     const statics = ctx.shapes.map((s,k) => prepare({},s,k,false))
     import('./debug/hits.js').then(m => m.overlay(ctx,{tiles,fixed:fixed.shapes,statics}))
   }

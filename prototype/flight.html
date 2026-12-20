@@ -56,7 +56,6 @@
     <dt>J / L</dt><dd>Cycle mission / difficulty</dd>
     <dt>R / P</dt><dd>Restart / edit route</dd>
     <dt>N / H</dt><dd>City map / toggle HUD</dd>
-    <dt>F3 / T</dt><dd>Performance / tuning</dd>
     <dt>M</dt><dd>Switch Momentum / Classic</dd>
   </dl>
   <p>Press <kbd>?</kbd> to reopen these controls.</p>
@@ -66,7 +65,6 @@
   <button id="level" title="Change difficulty and restart"></button>
   <button id="edit" title="Edit the course or drone path">P · Edit</button>
   <button id="hudToggle" aria-pressed="true">H · HUD</button>
-  <button id="tune">T · Debug</button>
   <button id="map" title="Switch city and restart"></button>
   <button id="help" aria-label="Flight controls" title="Flight controls (?)">?</button>
 </nav>
@@ -102,20 +100,6 @@
   <div id="warning" hidden><strong></strong><span></span></div>
 </section>
 <section id="readout" aria-live="off"></section>
-<section id="stats" hidden aria-label="Performance" aria-keyshortcuts="F3">
-  <div><strong id="fps">—</strong> FPS <span id="frameTime"></span></div>
-  Draw calls <b id="calls"></b>
-  Triangles <b id="triangles"></b>
-  GPU est. <b id="gpu"></b>
-</section>
-<p id="keys">WASD move · Mouse look · Space up · Shift + Space launch · C down · Shift boost · Click or F spin · R reset · T debug</p>
-<aside id="panel" hidden>
-  <div class="row"><strong>Debug</strong><button id="close" aria-label="Close debug">×</button></div>
-  <form><label id="difficulty">Difficulty · restarts flight
-    <select name="level"><option>Easy</option><option selected>Medium</option><option>Hard</option></select>
-    <small>Easy · unlimited boost<br>Medium · heat and cooling<br>Hard · heat and battery</small>
-  </label></form>
-  <button id="defaults">Restore defaults</button>
-</aside>
+<p id="keys">WASD move · Mouse look · Space up · Shift + Space launch · C down · Shift boost · Click or F spin · R reset</p>
 <script type="module" src="./launch.js"></script>
 </body></html>

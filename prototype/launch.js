@@ -24,6 +24,8 @@ document.addEventListener('keydown',e=>{
 // Load only the selected city, after the player starts.
 await new Promise(resolve=>{start.onclick=resolve})
 const chosen=document.querySelector('[name="city"]:checked').value
+// Don't pass renderer or animation experiments through to the shared game modules.
+if(!__JET_DEV__) url.search=''
 url.searchParams.set('map',chosen)
 history.replaceState(null,'',url)
 track('city',{city:chosen})

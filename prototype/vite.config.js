@@ -1,10 +1,11 @@
 import { defineConfig } from 'vite'
 
-// Two pages: the suit viewer (index.html) and the flight playground (flight.html).
-export default defineConfig({
+// Only the local dev server gets the suit viewer and tuning tools.
+export default defineConfig(({command})=>({
   root: import.meta.dirname,
+  define: {__JET_DEV__:command==='serve',__CAPTURE__:false},
   publicDir: '../data',
   worker: {format: 'es'},
   build: {outDir: '../out/propulsion', emptyOutDir: true, target: 'es2022',
-    rollupOptions: {input: {index: import.meta.dirname+'/index.html', flight: import.meta.dirname+'/flight.html'}}}
-})
+    rollupOptions: {input: import.meta.dirname+'/flight.html'}}
+}))
