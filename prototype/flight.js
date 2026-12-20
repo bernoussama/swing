@@ -1,6 +1,8 @@
 import * as T from 'three'
 import { makeRenderer, makeStage } from '../src/render/index.js'
 import { island } from './flight-map.js'
+import { navigation } from './navigation.js'
+import { MAP_KEY } from '../src/game/routes/plot.js'
 import { suit } from './suit.js'
 import { animator } from './poses.js'
 import { flightMotor, defaults as flight } from './motor.js'
@@ -191,6 +193,11 @@ addEventListener('keydown',e=>{
   }
   const key=e.code
   if(!motion||edit.active) return
+  if(key===MAP_KEY&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+    if(!e.repeat) maps.toggle()
+    return
+  }
+  if(maps.open) return
   if(/^Shift/.test(key)&&!e.repeat){
     if(!momentum) classicShiftAt=performance.now()
     const input=read()
@@ -308,6 +315,21 @@ const edit=editor(ctx,motor,actor,(p,heading,dt,first)=>{
   Object.assign(look,settings)
   pose('Hover',t,dt,first,{pitch:0,speed:0})
 },name=>{mission=name;restart()})
+const maps=navigation(ctx,motor,race,hunt,edit,()=>{
+  held.clear()
+  dragging=false
+  motion.cancel()
+  sound.quiet()
+  panel.hidden=true
+  document.exitPointerLock?.()
+},([x,y,z])=>{
+  const heading=yaw
+  mission='Free flight'
+  restart()
+  motor.position.set(x,y+2.4,z)
+  carrier.position.copy(motor.position)
+  yaw=heading
+})
 find('#edit').onclick=()=>{
   held.clear()
   panel.hidden=true
@@ -370,6 +392,7 @@ function frame(now){
   previous=now
   if(!dt) return
   if(edit.active) return edit.frame(dt)
+  if(maps.open) return maps.update(t,dt,actor)
   t+=dt
   fps+=(1/dt-fps)*.05
   const input=read()
@@ -488,6 +511,7 @@ function frame(now){
   else hunt.step(dt,camera)
   ctx.render(t,dt,motor.position,actor)
   show(input,move)
+  maps.draw(t,dt)
 }
 restart()
 requestAnimationFrame(frame)

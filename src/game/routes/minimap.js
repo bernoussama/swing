@@ -126,7 +126,7 @@ export function minimap(parent,blocks,water,north=[0,1]) {
     const fl = Math.hypot(fx,fz) || 1
     fx /= fl; fz /= fl
     const p = run.motor?.position || camera.position
-    const r = size/2, edge = r-5*scale, k = edge/reach
+    const r = size/2, edge = r-5*scale, k = edge/(run.reach ?? reach)
     // Ground offsets to the canvas: forward is up, right is right.
     const sx = (x,z)=>r+((x-p.x)*-fz+(z-p.z)*fx)*k
     const sy = (x,z)=>r-((x-p.x)*fx+(z-p.z)*fz)*k

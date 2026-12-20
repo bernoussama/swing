@@ -18,6 +18,13 @@
   <button id="tune">T · Debug</button>
   <button id="map" title="Switch city and restart"></button>
 </nav>
+<button id="radar" title="Open map (N)" aria-label="Open map" aria-keyshortcuts="N"><span>N · Map</span></button>
+<div class="ink-controls">
+  <dialog id="flightAtlas" aria-labelledby="atlas-title">
+    <article class="atlas" tabindex="-1" hidden></article>
+    <output role="status"></output>
+  </dialog>
+</div>
 <div id="objective" hidden></div>
 <div id="marker" hidden>
   <svg viewBox="-24 -24 48 48" aria-hidden="true">

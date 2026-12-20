@@ -97,3 +97,27 @@ body.making :is(#visor,#shock){display:none}
   #boost strong{font-size:1.5em}#warning{top:21%}.dial{padding:6px 0 9px}
 }
 @media(max-height:540px){.cluster{top:29%}.dial{padding:4px 0 6px}#keys{display:none}#warning{top:22%}}
+
+#radar{position:absolute;left:4vw;bottom:22px;width:clamp(100px,min(20vh,16vw),190px);aspect-ratio:1;
+  padding:0;border-radius:50%;box-shadow:0 0 0 1px #a1f8ffb0,0 3px 15px #06102c70}
+#radar:hover{outline:2px solid #a1f8ff}
+#radar span{position:absolute;z-index:1;bottom:-9px;left:50%;transform:translateX(-50%);white-space:nowrap;
+  background:#131628ed;color:#cbfcff;padding:3px 9px;border-radius:5px;font:600 13px 'Barlow Condensed',sans-serif}
+body.making #radar{display:none}
+body:has(#radar:not([hidden])) #keys{max-width:64vw;left:22vw}
+@media(max-width:700px),(max-height:470px){
+  #radar{left:10px;bottom:15px;width:min(24vw,23vh)}
+  #keys{display:none}
+}
+#flightAtlas{--ink:#14182e;--sheet:#fff5e6;--sun:#a1f8ff;max-width:none;max-height:none;
+  width:100vw;height:100dvh;margin:0;padding:0;border:0;background:var(--ink);color:var(--sheet)}
+#flightAtlas header,#flightAtlas button{display:flex;align-items:center;justify-content:center}
+#flightAtlas header{justify-content:space-between;padding:0}
+#flightAtlas h2{margin:0;font:600 30px 'Barlow Condensed',sans-serif}
+#flightAtlas svg{fill:currentColor}
+#flightAtlas button{border-radius:5px;box-shadow:0 2px 6px #10142680}
+#flightAtlas .close{background:#303953}
+#flightAtlas .sheet{transform:none;overflow:hidden;border-radius:6px;box-shadow:none}
+#flightAtlas .how{color:var(--sheet)}
+#flightAtlas output:not(:empty){position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  background:var(--ink);padding:12px 18px;border-radius:6px;pointer-events:none}

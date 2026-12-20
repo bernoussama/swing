@@ -48,7 +48,7 @@ export function intercept(scene,rig,motor,settings,track){
     status.textContent=motor.active?'Intercept  ·  '+elapsed.toFixed(1)+' s  ·  Get within '+settings.capture+' m':
       'Catch the drone  ·  W to launch'
   }
-  return {reset,step}
+  return {reset,step,get target(){return enabled&&!caught?target.position:null}}
 }
 
 export function targetMarker(marker){

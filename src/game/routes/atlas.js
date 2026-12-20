@@ -52,6 +52,7 @@ const looks = {
 // itself, once confirmed. `routes()`, the course
 // raced now, when it is not the city's own.
 export function atlas({ host, view, race, routes=()=>race, camera, motor, low=false, device=()=>'keyboard', trip=null }) {
+  const cityId = host.dataset.city ?? mapName
   let made = null, sheet, canvas, c, how, from = null, bar, roam = false, pin = null, tap = null
   let plan = null, preparing = null, v = null, limits = [1e-3,CLOSEST], box = null
   let frame = 0, size = [0,0,1], drawn = 0, list = [], ways = []
@@ -78,7 +79,7 @@ export function atlas({ host, view, race, routes=()=>race, camera, motor, low=fa
         </div>
       </div>
       <p class="how"></p>`
-    host.querySelector('h2').textContent = cityName()
+    host.querySelector('h2').textContent = cityName(cityId)
     sheet = host.querySelector('.sheet')
     canvas = sheet.querySelector('canvas')
     how = host.querySelector('.how')
@@ -96,7 +97,7 @@ export function atlas({ host, view, race, routes=()=>race, camera, motor, low=fa
     const chart = race.chart()
     perf.span('map footprints',began)
     const [names,shapes] = await Promise.all([
-      lists[mapName]?.().catch(()=>null) ?? null,
+      lists[cityId]?.().catch(()=>null) ?? null,
       chart.land ? chart.land().catch(()=>null) : null
     ])
     const waited = perf.now()

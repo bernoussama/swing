@@ -57,7 +57,7 @@ export function checkpoints(ctx,motor,track){
   let trail,key,best
   function reset(on,level,made){
     trail?.hide()
-    if(!on) return
+    if(!on){run=null;return}
     custom=!!made
     race=summit(motor,made)
     run=race.run
@@ -101,5 +101,5 @@ export function checkpoints(ctx,motor,track){
     status.textContent=leg.name+' · '+run.mark+'/'+course.length+' · '+time(Math.floor(run.elapsed*100))+
       (delta===null?'':' · '+(delta>0?'+':'')+(delta/100).toFixed(2)+' s')
   }
-  return {reset,step,get target(){return course[run.mark]?.point}}
+  return {reset,step,get run(){return run},get target(){return course[run.mark]?.point}}
 }

@@ -42,6 +42,12 @@ Pass within 4 m of a solid at 26 m/s or faster. Stay close for at least 2 m and 
 
 An impact above 10 m/s damages the pack according to the speed into the surface. Thrust and turning weaken as damage rises. At 60% the back jet shuts down and catches fire. At 100% it explodes once. The remaining jets provide 42% forward and boost thrust. Press **R** to repair and restart. **T** adjusts damage, near misses, spin protection and sound volume.
 
+### Maps
+
+The bottom-left map rotates with the camera and zooms out as you speed up. Taller buildings appear warmer. Teal marks the drone or checkpoint. **H** hides the map with the instruments.
+
+Press **N** or click the minimap to pause and open the city map. Drag to pan, scroll to zoom, or press **0** to recenter. Click a destination and confirm to end the current run and hover above a nearby roof or street in Free flight. **N** or **Esc** closes the map without moving.
+
 ### Course maker
 
 Use **J** to choose Checkpoints or Intercept, then **P** to edit. The [maker](maker/maker.js) adapts Swingverse’s course editor from upstream revision `e9239ac`. The browser keeps a separate draft and active route for each mode.
