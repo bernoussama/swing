@@ -486,3 +486,17 @@ test('overheating blocks the buffered boost and cutting thrust clears both taps'
     assert.equal(pg.motor.hot,!cut)
   }
 })
+
+test('fast cruise keeps the pilot extended until braking leads the pitch change',()=>{
+  const {frames}=playground()
+  const drive={momentum:true,z:1}
+  frames(120,{...drive,boost:true})
+  const cruise=frames(36,drive)
+  assert.ok(cruise.pitch>75 && cruise.brake===0)
+  const release={momentum:true}
+  const catchAir=frames(4,release)
+  assert.ok(catchAir.brake>.4 && catchAir.pitch>60)
+  assert.ok(frames(20,release).pitch<10)
+  const settled=frames(90,release)
+  assert.ok(settled.mode==='Hover' && Math.abs(settled.pitch)<1 && settled.brake<.01)
+})

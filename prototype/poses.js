@@ -229,6 +229,7 @@ export function animator(rig, settings) {
     state.pitchGaze = damp(state.pitchGaze, pitchDeg, response * 1.5, dt)
     state.stopPose = damp(state.stopPose, stop, response * .42, dt)
     const flare = state.stopPose
+    const spreadBrake = max(stop,flare)
 
     // Continuous posture weights. In flight the actual flight-path pitch drives
     // the hover -> boost -> dive blends, so switching the spectator base mode
@@ -290,10 +291,10 @@ export function animator(rig, settings) {
     const headYaw = clamp(chestYaw + relYaw, -74, 74)
     let relPitch
     if (inFlight) {
-      const horizon = 5 + 14 * pProne + 12 * pDive - 8 * rise
-      relPitch = clamp((horizon - state.pitchGaze) - chestPitch, -56, 34)
+      const horizon = 5 + 6 * pProne + 12 * pDive - 8 * rise
+      relPitch = clamp((horizon - state.pitchGaze) - chestPitch, -66, 34)
     } else relPitch = pick(-5, -50, -42)
-    relPitch = clamp(relPitch - state.lookFastPitch * .62 * (.55 + .45 * artSafe) + tuck * 11 + brace * 15 - flare * 2 - .55 * pulse * art, -64, 40)
+    relPitch = clamp(relPitch - state.lookFastPitch * .62 * (.55 + .45 * artSafe) + tuck * 11 + brace * 15 - flare * 2 - .55 * pulse * art, -72, 40)
     const headPitch = clamp(chestPitch + relPitch, -96, 82)
     const headRoll = clamp(chestRoll * .45 - state.chestBank * (.10 + .06 * rise) * artSafe, -28, 28)
     const headGoal = turn(Z, headRoll).multiply(turn(X, headPitch)).multiply(turn(Y, headYaw))
@@ -315,11 +316,11 @@ export function animator(rig, settings) {
       const lead = s > 0
       const outside = max(0, legTurn * s)
       const inside = max(0, -legTurn * s)
-      let lift = pick(lead ? 16 : -3, lead ? -5 : 2, lead ? 1.5 : -.5)
-      let open = pick(lead ? 6 : 9, lead ? 5 : 7, lead ? 4 : 4.5)
+      let lift = pick(lead ? 8 : -2, lead ? -5 : 2, lead ? 1.5 : -.5)
+      let open = pick(lead ? 6 : 9, lead ? 3 : 4, 3)
       let out = pick(lead ? 6 : 9, lead ? 4 : 6, 3)
-      let knee = pick(lead ? 38 : 25, lead ? 10 : 24, lead ? 5 : 9)
-      let point = pick(-12, 5, 12)
+      let knee = pick(lead ? 19 : 11, lead ? 7 : 13, lead ? 4 : 6)
+      let point = pick(-6, 8, 10)
 
       lift += wHover * rise * (lead ? 3 : .5)
       open += wHover * rise * 6
@@ -398,10 +399,10 @@ export function animator(rig, settings) {
       const slot = lead ? 1 : 0
       const outside = max(0, armTurn * s)
       const inside = max(0, -armTurn * s)
-      let lift = pick(lead ? 4 : 2, -10, -12)
-      let open = pick((S.spread ?? 27) + (lead ? 4 : 5), 15, 14)
+      let lift = pick(lead ? 4 : 2, -7, -8)
+      let open = pick((S.spread ?? 27) + (lead ? 4 : 5), 11, 10)
       let cross = pick(lead ? 4 : 6, 2, 2)
-      let bend = pick(lead ? 32 : 30, 42, 44)
+      let bend = pick(lead ? 19 : 17, 15, 13)
       let twist = pick(lead ? 16 : 12, lead ? 22 : 18, lead ? 24 : 20)
       let wrist = pick(lead ? -8 : -4, lead ? -8 : -5, lead ? -10 : -7)
       let grip = pick(lead ? .10 : .07, .06, .05)
@@ -424,7 +425,7 @@ export function animator(rig, settings) {
       twist += wBoost * rush * 3 * art
       wrist -= wBoost * rush * 3 * art
 
-      open += outside * (S.reach ?? 51) * (wHover + wBoost + .35 * wDive) * steerAmp
+      open += outside * (S.reach ?? 51) * (wHover + .58 * wBoost + .35 * wDive) * steerAmp
       lift += outside * (34 * wHover + 42 * wBoost + 12 * wDive) * steerAmp
       bend -= outside * (8 * wHover + 4 * wBoost + 2 * wDive) * steerAmp
       open -= inside * (4 * wHover + 4 * wBoost + 1.5 * wDive) * steerAmp
@@ -458,9 +459,9 @@ export function animator(rig, settings) {
       cross += recoverA * 4 * lagArm
 
       // Air brake spreads the arms; a collision folds them in front.
-      open += flare * (lead ? 38 : 34)
-      lift += flare * (lead ? 11 : 8)
-      bend += flare * (lead ? 2 : -1)
+      open += spreadBrake * (S.brakeSpread ?? 60)
+      lift += spreadBrake * (lead ? 17 : 14)
+      bend -= spreadBrake * 10
       wrist += flare * 8
       lift += brace * 34
       open -= brace * 4
@@ -520,7 +521,7 @@ export function animator(rig, settings) {
         }
       } else {
         const env = smooth(0, .32, burstAge) * (1 - smooth(.66, 1.06, burstAge))
-        const wFree = clamp(env * overlayArt * (.28 + .12 * pProne) * (1 - .5 * pDive) * stopGuard, 0, .94)
+        const wFree = clamp(env * overlayArt * (.18 + .06 * pProne) * (1 - .5 * pDive) * stopGuard, 0, .94)
         if (wFree > 1e-4) {
           vTmp.set(drift * 6, 0, Math.max(14, speed))
           const beat = {

@@ -211,16 +211,18 @@ export function movement(motor,k){
     s.bank=M.damp(s.bank,roll,7,dt)
     // A dive follows the actual descent angle. Vertical hover controls never
     // flip the body head-first. On release the feet swing ahead to brake.
-    // The filmed cruise is upright with the feet trailing. Reserve the
-    // full forward extension for the boost and the nose-down dive.
+    // Keep the high-speed silhouette through a throttle release. The arms
+    // catch the air first, then the torso pitches up as the speed bleeds off.
     const cruise=input.momentum&&motor.phase!=='Dive'&&motor.thrust!==1&&!s.launch&&s.burstAge>.4
-    const lean=cruise?(k.cruiseLean??30):k.boost
+    const fast=M.smoothstep(level,12,44)
+    const lean=cruise?M.lerp(k.cruiseLean??30,k.fastLean??82,fast):k.boost
     const falling=motor.drifting&&!ground?1:0
     s.fall=M.damp(s.fall,falling,falling?6:10,dt)
     s.fallLegs=M.damp(s.fallLegs,s.fall,falling?7:12,dt)
     const slope=M.radToDeg(Math.atan2(v.y,level))
     const angle=M.lerp(lean-slope,(k.fallLean??68)-.65*slope,s.fall)
-    const target=(1-.84*s.prepare)*prone*M.clamp(angle,0,k.dive)+s.stride*16+s.rise*(6+z*17)-braking*23
+    const catchAir=input.momentum?braking:0
+    const target=(1-.84*s.prepare)*prone*M.clamp(angle,0,k.dive)*(1-.65*catchAir)+s.stride*16+s.rise*(6+z*17)-braking*23
     const front=s.hit.z*Math.cos(s.facing)-s.hit.x*Math.sin(s.facing)
     const recoil=(k.recoil??29)*s.brace*front
     s.pitch=M.damp(s.pitch,target-recoil,Math.max(k.response,22*s.shock,18*s.prepare),dt)
