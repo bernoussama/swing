@@ -163,6 +163,15 @@ addEventListener('pointerdown',sound.unlock)
 addEventListener('keydown',sound.unlock)
 document.addEventListener('visibilitychange',()=>{if(document.hidden) sound.quiet()})
 const held=new Set()
+const guide=document.querySelector('#guidebook')
+find('#help').onclick=()=>{
+  held.clear()
+  dragging=false
+  motion?.cancel()
+  document.exitPointerLock?.()
+  sound.quiet()
+  guide.showModal()
+}
 const stats=find('#stats')
 const missions=['Intercept','Checkpoints','Free flight']
 let momentum=true, mission=missions[0]
@@ -186,6 +195,7 @@ function cancelDrift(){
 }
 let yaw=0, pitch=0, dragging=false, classicShiftAt=-1e9, motion
 addEventListener('keydown',e=>{
+  if(guide.open||!motion) return
   if(e.code==='F3'){
     e.preventDefault()
     if(!e.repeat) stats.hidden=!stats.hidden
@@ -266,8 +276,12 @@ mapButton.onclick=()=>{
   url.searchParams.set('map',island?'sunset':'manhattan')
   location.assign(url)
 }
-loading.querySelector('span').textContent='Jetverse · Building '+(island?'Manhattan':'Sunset City')
-function progress(n){loading.querySelector('b').textContent=Math.round(n*100)+'%'}
+loading.querySelector('span').textContent='Building '+(island?'Manhattan':'Sunset City')
+function progress(n){
+  const bar=loading.querySelector('progress')
+  bar.value=Math.max(bar.value,Math.round(n*100))
+  loading.querySelector('b').textContent=bar.value+'%'
+}
 
 const sky=new T.Texture(), art={east:new T.Texture(),flight:new T.Texture()}
 const paintings=Promise.all([painting(sundown,sky),painting(east,art.east),painting(mural,art.flight)])
@@ -288,7 +302,9 @@ const {u,scene,camera}=ctx
 // The suit shares the city's sun, shadows and night, and draws as the actor.
 const carrier=new T.Group()
 scene.add(carrier)
+loading.querySelector('span').textContent='Preparing flight suit'
 const rig=await suit(scene,u)
+progress(.98)
 carrier.add(rig.root)
 const track=targetMarker(find('#marker'))
 const race=checkpoints(ctx,motor,track)
@@ -349,8 +365,8 @@ find('#edit').onclick=()=>{
   edit.open(mission==='Intercept'?'Intercept':'Checkpoints',yaw,pitch)
 }
 ctx.prime()
+loading.querySelector('span').textContent='Starting flight'
 progress(1)
-loading.hidden=true
 
 const target=new T.Vector3(), desired=new T.Vector3(), view=new T.Vector3()
 let t=0, previous=performance.now(), mode='Hover'
@@ -421,7 +437,8 @@ function frame(now){
   const dt=Math.min(.1,(now-previous)/1000)
   previous=now
   if(!dt) return
-  if(edit.active||maps.open) sampleStart=undefined
+  if(edit.active||maps.open||guide.open) sampleStart=undefined
+  if(guide.open) return
   if(edit.active) return edit.frame(dt)
   if(maps.open) return maps.update(t,dt,actor)
   t+=dt
@@ -545,4 +562,6 @@ function frame(now){
   maps.draw(t,dt)
 }
 restart()
-requestAnimationFrame(frame)
+await new Promise(requestAnimationFrame)
+frame(performance.now())
+progress(1)

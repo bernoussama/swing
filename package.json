@@ -12,6 +12,8 @@
     "pack": "node scripts/pack.mjs",
     "sound": "node scripts/sound/record.mjs",
     "build": "vite build",
+    "build:jetverse": "vite build --config prototype/vite.config.js && cp out/propulsion/flight.html out/propulsion/index.html && cp prototype/preview.jpg LICENSE out/propulsion/",
+    "deploy:jetverse": "npm run build:jetverse && npm ci --prefix prototype/deploy && npm --prefix prototype/deploy run deploy",
     "dev": "npm run build && npm run preview --",
     "preview": "node scripts/serve.mjs",
     "test": "npm run test:activity && vite build --mode test && node test/browser.mjs --local",

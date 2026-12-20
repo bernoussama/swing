@@ -1,0 +1,36 @@
+const launch=document.querySelector('#launch')
+const guide=document.querySelector('#guidebook')
+const loading=document.querySelector('#loading')
+const start=document.querySelector('#start')
+const url=new URL(location.href)
+const city=url.searchParams.get('map')
+if(city==='sunset'||(!city&&url.pathname.startsWith('/flight'))){
+  document.querySelector('[value="sunset"]').checked=true
+}
+
+document.querySelector('#guide').onclick=()=>guide.showModal()
+guide.querySelector('button').onclick=()=>guide.close()
+document.addEventListener('keydown',e=>{
+  if(e.key!=='?'||e.repeat||document.body.classList.contains('making')||document.querySelector('#flightAtlas').open) return
+  if(guide.open) guide.close()
+  else if(launch.hidden) document.querySelector('#help').click()
+  else guide.showModal()
+  e.stopImmediatePropagation()
+})
+
+// Load only the selected city, after the player starts.
+await new Promise(resolve=>{start.onclick=resolve})
+url.searchParams.set('map',document.querySelector('[name="city"]:checked').value)
+history.replaceState(null,'',url)
+document.querySelector('#choices').hidden=true
+loading.hidden=false
+try{
+  await import('./flight.js')
+  launch.hidden=true
+}catch(error){
+  console.error(error)
+  loading.querySelector('span').textContent='Could not load the city. Check WebGL 2 and your connection.'
+  loading.querySelector('b').hidden=loading.querySelector('progress').hidden=true
+  loading.querySelector('a').hidden=false
+  loading.querySelector('a').href=location.href
+}

@@ -3,13 +3,64 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="data:,">
-<title>Jetverse · Flight</title>
+<link rel="icon" href="./jet.svg">
+<title>Jetverse — Open-world flight</title>
+<meta name="description" content="Fly a jet suit over Manhattan and Sunset City. Chase a drone, race through checkpoints or explore the skyline.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Jetverse — Open-world flight">
+<meta property="og:description" content="Boost between skyscrapers, chase a drone and race the clock in two open cities.">
+<meta property="og:url" content="https://jet.bernoussama.com/">
+<meta property="og:image" content="https://jet.bernoussama.com/preview.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A Jetverse pilot boosting toward the sunset above a suspension bridge.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://jet.bernoussama.com/preview.jpg">
 <link rel="stylesheet" href="./flight.css">
+<link rel="stylesheet" href="./launch.css">
 </head>
 <body>
 <canvas id="scene" aria-label="Jetverse. Click to steer with the mouse."></canvas>
-<div id="loading"><span>Jetverse · Building the city</span><b>0%</b></div>
+<main id="launch">
+  <div class="hangar">
+    <div class="wing"><img src="./jet.svg" alt=""> Open-world flight</div>
+    <h1>Jet<span>verse</span></h1>
+    <div id="choices">
+      <fieldset><legend>Choose your city</legend>
+        <label><input type="radio" name="city" value="manhattan" checked>Manhattan</label>
+        <label><input type="radio" name="city" value="sunset">Sunset City</label>
+      </fieldset>
+      <button id="start">Start flight <span aria-hidden="true">❯❯</span></button>
+      <button id="guide">Controls <kbd>?</kbd></button>
+      <p>Keyboard &amp; mouse required</p>
+    </div>
+    <div id="loading" hidden>
+      <div role="status"><span>Starting flight</span><b>0%</b></div>
+      <progress max="100" value="0" aria-label="Loading flight"></progress>
+      <a hidden href="/">Back to title</a>
+    </div>
+  </div>
+  <footer>Built on <a href="https://swingverse.app/" target="_blank" rel="noopener">Swingverse</a></footer>
+</main>
+<dialog id="guidebook" aria-labelledby="guideTitle">
+  <div class="row"><h2 id="guideTitle">Flight controls</h2><button aria-label="Close controls">✕</button></div>
+  <dl>
+    <dt>Mouse</dt><dd>Drag to steer, click to capture · Esc releases</dd>
+    <dt>W / S</dt><dd>Forward / reverse · release to brake</dd>
+    <dt>A / D</dt><dd>Strafe left / right</dd>
+    <dt>Space / C</dt><dd>Climb / dive</dd>
+    <dt>Shift</dt><dd>Tap for a burst, hold to boost</dd>
+    <dt>V / Right click</dt><dd>Hold to cut thrust and cool faster</dd>
+    <dt>F / Left click</dt><dd>Spin into a turn</dd>
+    <dt>X</dt><dd>Hold position</dd>
+    <dt>J / L</dt><dd>Cycle mission / difficulty</dd>
+    <dt>R / P</dt><dd>Restart / edit route</dd>
+    <dt>N / H</dt><dd>City map / toggle HUD</dd>
+    <dt>F3 / T</dt><dd>Performance / tuning</dd>
+    <dt>M</dt><dd>Switch Momentum / Classic</dd>
+  </dl>
+  <p>Press <kbd>?</kbd> to reopen these controls.</p>
+</dialog>
 <nav>
   <button id="switch"></button><button id="mission"></button>
   <button id="level" title="Change difficulty and restart"></button>
@@ -17,6 +68,7 @@
   <button id="hudToggle" aria-pressed="true">H · HUD</button>
   <button id="tune">T · Debug</button>
   <button id="map" title="Switch city and restart"></button>
+  <button id="help" aria-label="Flight controls" title="Flight controls (?)">?</button>
 </nav>
 <button id="radar" title="Open map (N)" aria-label="Open map" aria-keyshortcuts="N"><span>N · Map</span></button>
 <div class="ink-controls">
@@ -65,5 +117,5 @@
   </label></form>
   <button id="defaults">Restore defaults</button>
 </aside>
-<script type="module" src="./flight.js"></script>
+<script type="module" src="./launch.js"></script>
 </body></html>
