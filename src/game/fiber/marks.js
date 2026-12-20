@@ -93,8 +93,9 @@ export function createMarks(nib) {
     for(const f of flecks) f.life=0
     for(const g of gestures) g.weight=0
   }
-  function step(t,dt,motor,player) {
-    const {mode,impact,hand,velocity}=motor.action
+  // `hand` is the one on a line, which leaves no streak of its own.
+  function step(t,dt,motor,player,hand=motor.action.hand) {
+    const {mode,impact,velocity}=motor.action
     if(player.eyes) nib.face.copy(player.eyes)
     else nib.face.copy(motor.position).y+=1.51
     if(last!==mode && mode==='land' && impact>8) {

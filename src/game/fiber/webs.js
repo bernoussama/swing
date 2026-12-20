@@ -1,9 +1,9 @@
 // Rope colors. The rope is painted white with sky in its gleam; a color
 // scales that paint channel by channel, so the gleam, the catch light and
 // the indigo edge that holds it against a bright sky all stay. White, the
-// first, scales by exactly one: the rope as it always was, until the player
-// picks another. Every color keeps close to white's brightness, so none goes
-// dim against a lit wall or a dark street.
+// first, scales by exactly one. A player starts with Blue (`plain`) until
+// they pick another. Every color keeps close to white's brightness, so none
+// goes dim against a lit wall or a dark street.
 export const webs = [
   {id:'white', name:'White', tint:[1,1,1]},
   {id:'blue', name:'Blue', tint:[.48,.95,1.6]},
@@ -14,6 +14,8 @@ export const webs = [
 ]
 export const web = id => webs.find(r=>r.id === id)
 export const white = webs[0]
+// The rope a player starts with, until they pick one.
+export const plain = web('blue')
 // A swatch for the menu: the white rope's middle tone, scaled.
 export function swatch({tint}) {
   const hex = v => Math.round(255*Math.min(1,v)).toString(16).padStart(2,'0')

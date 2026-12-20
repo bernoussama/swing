@@ -1,6 +1,7 @@
 // The Character panel: offered to the pause menu (overlay.js offer), it
 // takes the menu's place when its entry is chosen (or from the results card
-// when a run opens an outfit), until Back. Person: one portrait a person, named. Outfit: one swatch a set, its jacket with its lining, named; a
+// when a run opens an outfit), until Back. Username: the player's name, where
+// the game gives the panel one (username.js). Person: one portrait a person, named. Outfit: one swatch a set, its jacket with its lining, named; a
 // locked set shows its lock and what it asks for. Rope color: one swatch
 // a color. Choosing applies at once, on the figure behind the card, which
 // stays in view.
@@ -54,14 +55,15 @@ export function step(count, at, move) {
 // it lists the sets ({set,open,ask}), gives the set worn and
 // chooses one by id, answering {set} or {set,locked}; it lists the rope
 // colors ({id,name,swatch}), gives the one in use (`web`) and changes it
-// by id (`dye`). The panel fills the menu's own panel when opened, and
-// the menu's `back` returns from it.
-export function outfitPanel({wardrobe}) {
+// by id (`dye`). `name`, where there is one, is the name's section, put
+// first. The panel fills the menu's own panel when opened, and the menu's
+// `back` returns from it.
+export function outfitPanel({wardrobe, name = null}) {
   const node = document.createElement('div')
   node.className = 'outfits'
   node.setAttribute('role','group')
   node.setAttribute('aria-labelledby','outfit-title')
-  node.innerHTML = '<header><h2 id="outfit-title">Character</h2>'+
+  node.innerHTML = '<header><h2 id="outfit-title">Account</h2>'+
     `<button type="button" class="back">${arrow}<span>Back</span></button></header>`+
     '<h3 id="person-head">Person</h3>'+
     '<div class="people" role="group" aria-labelledby="person-head"></div>'+
@@ -75,6 +77,7 @@ export function outfitPanel({wardrobe}) {
   lines.innerHTML = webMarkup(wardrobe.webs,wardrobe.web.id)
   cast.innerHTML = personMarkup(wardrobe.people,wardrobe.person.id)
   const backButton = node.querySelector('.back')
+  if (name) node.querySelector('header').after(name.node)
   let drawn = '', back = () => {}
 
   function tell(text, locked=false) {
@@ -136,14 +139,22 @@ export function outfitPanel({wardrobe}) {
     const columns = getComputedStyle(grid).gridTemplateColumns.split(' ').length || COLUMNS
     if (Math.abs(by) === COLUMNS) by = Math.sign(by)*columns
     const all = swatches(), webs = [...lines.children], people = [...cast.children], at = document.activeElement
+    // Back, then the name's Save, then the people.
+    const above = name ? name.keep : backButton
+    if (name && at === name.keep) {
+      if (by === -1) return name.enter()
+      if (by < -1) return backButton.focus()
+      if (by > 1) (cast.querySelector('[aria-pressed="true"]') || people[0]).focus()
+      return
+    }
     if (at === backButton || !node.contains(at)) {
-      if (by > 0) (cast.querySelector('[aria-pressed="true"]') || people[0]).focus()
+      if (by > 0) (name ? name.keep : cast.querySelector('[aria-pressed="true"]') || people[0]).focus()
       return
     }
     if (people.includes(at)) {
       const i = people.indexOf(at)
       if (Math.abs(by) === 1) return people[(i+by+people.length)%people.length].focus()
-      if (by < 0) return backButton.focus()
+      if (by < 0) return above.focus()
       return (all[Math.min(all.length-1,Math.round(i*(columns-1)/Math.max(1,people.length-1)))] || all[0]).focus()
     }
     if (webs.includes(at)) {
@@ -158,12 +169,13 @@ export function outfitPanel({wardrobe}) {
       return webs[Math.round(column*(webs.length-1)/(columns-1))].focus()
     }
     const to = step(all.length,i,by)
-    ;(to < 0 ? people[Math.round((i%columns)*(people.length-1)/(columns-1))] || backButton : all[to]).focus()
+    ;(to < 0 ? people[Math.round((i%columns)*(people.length-1)/(columns-1))] || above : all[to]).focus()
   }
   const arrows = {ArrowLeft:-1, ArrowRight:1, ArrowUp:-COLUMNS, ArrowDown:COLUMNS}
   node.addEventListener('keydown',e=>{
     const by = arrows[e.key]
-    if (!by) return
+    // The name's field keeps its arrows, for its caret.
+    if (!by || (name && e.target === name.field)) return
     e.preventDefault()
     e.stopPropagation()
     move(by)
@@ -173,13 +185,22 @@ export function outfitPanel({wardrobe}) {
   function open(panel, done) {
     back = done
     panel.append(node)
+    name?.fill()
     paint()
     tell('')
     ;(cast.querySelector('[aria-pressed="true"]') || worn() || backButton).focus({preventScroll:true})
   }
-  return {node, open, paint,
+  // A gamepad: in the name's section its own steps (username.js); left
+  // out of its field, Back. Anywhere else the menu's own walk (overlay.js).
+  function navigate(step) {
+    if (!name?.node.contains(document.activeElement)) return false
+    if (name.navigate(step) !== false) return
+    if (document.activeElement === name.field) return backButton.focus()
+    return false
+  }
+  return {node, open, paint, navigate,
     // For the menu's entry: its words, and the portrait of the person playing.
-    label:'Character',
+    label:'Account',
     swatch() {
       return `center/cover url("${wardrobe.person.picture}")`
     }}

@@ -3,18 +3,21 @@
 // A finished run goes on the board by itself under the player's name; the
 // card gives the time, the rank and the name, which can be changed in place.
 import './race.css'
-import { icon, credit } from '../input/ink.js'
-import { title } from './course.js'
+import { icon, stubMarkup } from '../input/ink.js'
+import { fill } from '../input/stub.js'
+import { course } from './chosen.js'
 import { time } from './hud.js'
-import { check, reasons, suggest, tidy, longest, plain } from './names.js'
+import { check, reasons, suggest, longest, plain } from './names.js'
+import { typing, tidied, refusal, spun } from './entry.js'
 import { shown, counted, everyone } from './board.js'
-import { form } from '../signup.js'
+import { cityName } from '../../map.js'
 import { css } from '../../player/wardrobe.js'
 
 const glyph = path => '<svg aria-hidden="true" viewBox="0 0 24 24">'+path+'</svg>'
 const marks = {
   trophy:glyph('<path d="M6 2.6 18.3 2l-.6 5.2c3.9-1.7 4.8 2.9-.9 5.3-1 1.6-2.2 2.7-3.6 3.2l.3 2.8 3.3.4.3 2.6-10.5.3.2-2.8 3.5-.4.1-2.8C8.9 15.1 7.7 14 6.8 12.3 1.3 10.1 1.9 5.3 5.8 7.2zm-.1 6.7C4.6 8.3 4 9.2 6 10.4zm12 .2-.1 1.2c1.8-1.1 1.5-2.1.1-1.2z"/>'),
   back:glyph('<path d="M10.4 4.3 12.6 6 8.3 10.6l12.6-.5.1 3.4-12.8.3 4.6 4.3-2 2.1L2.7 12z"/>'),
+  close:glyph('<path d="m4.8 3.2 7.4 7.1 7-7.4 2 2.1-6.9 7.4 7 7-2.4 2.3-6.8-7.2-7.2 7.3-2-2.3 6.9-7-7.3-7z"/>'),
   tick:glyph('<path d="m2.6 12.6 2.3-2.2 4.6 4.5L19.4 4l2.2 2.3L9.6 19.8z"/>')
 }
 const button = (cls,label,mark,more='')=>`<button type="button" class="${cls}" ${more}>${mark}<span>${label}</span></button>`
@@ -23,8 +26,6 @@ const date = iso=>{
   return isNaN(d) ? '' : d.toLocaleDateString('en',{day:'numeric',month:'short',timeZone:'UTC'})
 }
 const place = rank=>rank ? '#'+rank : '#1000+'
-// What the letter wheel on a gamepad turns through. The last is "no letter".
-const wheel = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 _-'
 
 // Each board by name, and after a rank.
 const boards = {day:['Today',' today'],all:['All time',' all time']}
@@ -35,10 +36,10 @@ const tabs = cls=>switched ? `
       ${shown.map((b,i)=>`<button type="button" role="tab" data-tab="${b}" aria-selected="${!i}">${boards[b][0]}</button>`).join('')}
     </div>` : ''
 const panel = switched ? 'tabpanel' : 'region'
-const markup = `
+const markup = title => `
   <section class="results" aria-labelledby="race-title">
     <header>
-      <h2 id="race-title">Finish</h2>
+      <h2 id="race-title">Finish<small class="where"></small></h2>
       ${button('trophy','Board',marks.trophy,'data-go="board" aria-label="Leaderboard"')}
     </header>
     <div class="clock"><time></time></div>
@@ -47,8 +48,7 @@ const markup = `
     <ol class="slice" aria-label="Around you on the board" hidden></ol>
     <form class="who" novalidate hidden>
       <span class="as">Racing as <b></b></span>
-      <input id="race-name" name="name" type="text" maxlength="${longest}" autocomplete="off" autocapitalize="words"
-             autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="Your name on the board" hidden>
+      <input id="race-name" name="name" ${typing} aria-label="Your name on the board" hidden>
       <button type="button" class="change">Change</button>
       <button type="submit" class="keep" aria-label="Save name" hidden>${marks.tick}<span>Save</span></button>
     </form>
@@ -57,16 +57,16 @@ const markup = `
       <button type="button" class="again" data-do="reset">${icon('reset')}<span>Retry</span><kbd>R</kbd></button>
       <button type="button" class="roam" data-do="resume">${icon('play')}<span>Free roam</span><kbd>Esc</kbd></button>
     </footer>
-    ${__SIGNUP__ ? '<div class="news"></div>' : ''}
   </section>
   <section class="board" aria-labelledby="board-title" hidden>
     <header>
       <h2 id="board-title">Leaderboard</h2>
-      ${button('back','Back',marks.back)}
+      <div class="ways">${button('back','Back',marks.back)}
+      <button type="button" class="close" data-do="resume" aria-label="Close, back to the game" hidden>${marks.close}</button></div>
     </header>
     <p class="everyone" hidden></p>
     ${tabs('full')}
-    <div class="count" hidden></div>
+    <div class="over"><span class="course"></span><span class="count" hidden></span></div>
     <div class="list" tabindex="0" role="${panel}" aria-label="${title} times">
       <ol></ol>
       <div class="state" role="status"></div>
@@ -75,32 +75,38 @@ const markup = `
     <div class="unsent" hidden><span></span><button type="button" class="offer">Submit it</button></div>
     <form class="rename" novalidate hidden>
       <span class="as">Racing as <b></b></span>
-      <input name="name" type="text" maxlength="${longest}" autocomplete="off" autocapitalize="words"
-             autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="Leaderboard name" hidden>
+      <input name="name" ${typing} aria-label="Leaderboard name" hidden>
       <button type="button" class="change">Change</button>
       <button type="submit" class="keep" hidden>Save</button>
     </form>
   </section>
-  ${credit}`
+  ${stubMarkup(__SIGNUP__)}`
 
 const stale = 'The game has been updated. Reload the page to race for the board. This time is saved on this device.'
-const unreachable = 'Couldn’t reach the leaderboard. Try again'
 const waiting = 'Couldn’t reach the leaderboard. Your time is kept and goes on the board when it’s back.'
 const today = ()=>new Date().toISOString().slice(0,10)
 const pause = ms=>new Promise(go=>setTimeout(go,ms))
 
-export function racePanel({host,board,view,device,outfits}) {
-  host.innerHTML = markup
+// `board`: the city's. A published course raced in its place brings its own
+// (use(), courses/): the card and the board are then that course's, and the
+// city's again when it is done.
+export function racePanel({host,board:own,view,device,outfits}) {
+  host.innerHTML = markup(course.title)
   const get = q=>host.querySelector(q)
+  let board = own, title = ()=>course.title
+  // The city and the course, on the card and over the board's rows. A
+  // published course's name can arrive after the course.
+  const where = ()=>cityName()+'  ·  '+title()
+  get('.where').textContent = where()
   const results = get('.results'), table = get('.board')
   const clock = get('.clock time'), spot = get('.standing .place'), versus = get('.versus'), prize = get('.prize')
   const who = get('.who'), field = get('#race-name'), keep = who.querySelector('.keep'), change = who.querySelector('.change')
   const slice = get('.slice'), say = get('.say'), again = get('.again'), trophy = get('.trophy')
   const list = get('.list ol'), state = get('.list .state'), pinned = get('.mine'), scroller = get('.list')
   const unsent = get('.unsent'), count = get('.board .count'), all = get('.board .everyone')
-  // Get Updates, under the buttons, in a build that has it.
-  const signup = __SIGNUP__ ? form('results') : null
-  if (signup) get('.results .news').append(signup.node)
+  // The stub under the results (the board has none): Get Updates, in a
+  // build that has it, and the four links (input/stub.js).
+  const signup = __SIGNUP__ ? fill(get(':scope > .stub'), 'results') : null
   const rename = get('.board .rename'), renameField = rename.elements.name
   let result, data, loading, tab = shown[0], origin = 'menu'
   // Names this browser has had on the board, for a list read before a change.
@@ -267,6 +273,9 @@ export function racePanel({host,board,view,device,outfits}) {
     refused = false
     opened = performance.now()
     origin = 'results'
+    host.dataset.from = 'results'
+    get(':scope > .stub').hidden = false
+    get('.where').textContent = where()
     clock.textContent = time(result.time)
     const {previous} = result
     versus.textContent = !previous ? 'First finish' : result.record ? 'New best' : 'Best '+time(previous.at(-1))
@@ -366,8 +375,7 @@ export function racePanel({host,board,view,device,outfits}) {
     who.classList.remove('busy')
     if (current !== result) return
     if (reply.error) {
-      tell(reply.error === 'name' ? reasons[reply.reason] || reasons.blocked :
-        reply.error === 'busy' ? 'Just a moment. Try again in a few seconds.' : unreachable+'.','bad')
+      tell(refusal(reply),'bad')
       field.focus()
       return
     }
@@ -382,7 +390,9 @@ export function racePanel({host,board,view,device,outfits}) {
   }
 
   // A run the player asked to send, sent by itself once the board came back.
-  board.on(event=>{
+  const heard = new WeakSet
+  const hear = b=>heard.has(b) || heard.add(b) && b.on(event=>{
+    if (b !== board) return
     if (event.type === 'sent' && event.result === result && result.failed) answer(event.reply)
     else if (event.type === 'status') {
       // Only a card or a board on screen reads the board again.
@@ -395,6 +405,17 @@ export function racePanel({host,board,view,device,outfits}) {
       }
     }
   })
+  hear(board)
+
+  function use(next) {
+    const b = next?.board ?? own
+    if (b === board) return
+    board = b
+    title = next?.title ?? (()=>course.title)
+    hear(b)
+    result = data = loading = null
+    get('.where').textContent = where()
+  }
 
   // The words for a board with nothing to show: loading, out of reach, or
   // older than the game on the server.
@@ -409,15 +430,24 @@ export function racePanel({host,board,view,device,outfits}) {
     node.append(' ',again)
   }
 
-  function paint() {
-    for (const t of table.querySelectorAll('[role="tab"]')) t.setAttribute('aria-selected',String(t.dataset.tab === tab))
-    list.replaceChildren()
-    // How many names the board holds, over its rows, and over the tabs how
-    // many have played the game.
-    count.textContent = data ? counted(data.boards[tab]?.total,data.boards[tab]?.rows?.length ?? 0) : ''
+  // The board's line over its rows: the city and the course, and how many
+  // names it holds. Over that, how many have played the game, in either
+  // city: one count, whichever board told it.
+  const heading = get('.board .course')
+  const over = d=>{
+    heading.textContent = where()
+    scroller.setAttribute('aria-label',title()+' times')
+    count.textContent = d ? counted(d.boards[tab]?.total,d.boards[tab]?.rows?.length ?? 0) : ''
     count.hidden = !count.textContent
-    all.textContent = everyone(data?.players)
+    all.textContent = everyone(Number.isSafeInteger(data?.players) ? data.players : d?.players)
     all.hidden = !all.textContent
+  }
+
+  function paint() {
+    for (const t of table.querySelectorAll('[role="tab"]'))
+      t.setAttribute('aria-selected',String(t.dataset.tab === tab))
+    list.replaceChildren()
+    over(data)
     pinned.replaceChildren()
     pinned.hidden = true
     const named = board.name
@@ -447,8 +477,14 @@ export function racePanel({host,board,view,device,outfits}) {
     scroller.scrollTop = own ? own.offsetTop-list.offsetTop-(scroller.clientHeight-own.offsetHeight)/2 : 0
   }
 
-  function openBoard(from=origin) {
+  // `direct`: opened straight from the game (Tab), with an X back to it in
+  // place of Back, which goes to the menu or the results it came from.
+  function openBoard(from=origin,direct=false) {
     origin = from
+    host.dataset.from = from
+    get('.board .close').hidden = !direct
+    get('.board .back').hidden = direct
+    get(':scope > .stub').hidden = true
     results.hidden = true
     table.hidden = false
     view('race')
@@ -456,7 +492,8 @@ export function racePanel({host,board,view,device,outfits}) {
     data = null
     fetchBoard().then(paint)
     paint()
-    queueMicrotask(()=>(table.querySelector('[aria-selected="true"]') || scroller).focus({preventScroll:true}))
+    // The board's own tab when it has two, else its rows.
+    queueMicrotask(()=>(table.querySelector('.tabs [aria-selected="true"]') || scroller).focus({preventScroll:true}))
   }
 
   function editing(on) {
@@ -473,6 +510,8 @@ export function racePanel({host,board,view,device,outfits}) {
     if (origin === 'results' && result) {
       table.hidden = true
       results.hidden = false
+      // The results' stub, put away for the board, comes back with them.
+      get(':scope > .stub').hidden = false
       standing()
       paintWho()
       around()
@@ -506,8 +545,7 @@ export function racePanel({host,board,view,device,outfits}) {
     const was = board.name
     const reply = await board.rename(picked.name)
     if (reply.error) {
-      state.textContent = reply.error === 'name' ? reasons[reply.reason] || reasons.blocked :
-        reply.error === 'busy' ? 'Just a moment. Try again in a few seconds.' : unreachable+'.'
+      state.textContent = refusal(reply)
       return
     }
     former.add(plain(was))
@@ -516,11 +554,8 @@ export function racePanel({host,board,view,device,outfits}) {
     fetchBoard().then(paint)
     paint()
   })
-  for (const input of [field,renameField]) input.addEventListener('input',()=>{
-    const clean = tidy(input.value)
-    if (clean !== input.value) input.value = clean
-    if (input === field) typed = true
-  })
+  tidied(field,()=>{ typed = true })
+  tidied(renameField)
   // Escape leaves the name as it was, and the card open.
   for (const input of [field,renameField]) input.addEventListener('keydown',e=>{
     if (e.key !== 'Escape') return
@@ -535,19 +570,15 @@ export function racePanel({host,board,view,device,outfits}) {
 
   // Gamepad: 0 presses, +-1 moves left or right, +-2 up or down.
   function spin(input,step) {
-    const text = input.value.padEnd(caret+1,' ').split('')
-    const at = Math.max(0,wheel.indexOf(text[caret].toUpperCase()))
-    text[caret] = wheel[(at+step+wheel.length)%wheel.length]
     // The first turn of the wheel replaces a suggested name, not just its first letter.
-    if (!typed) for (let i=caret+1;i<text.length;i++) text[i] = ''
+    input.value = spun(input.value,caret,step,!typed)
     typed = true
-    input.value = tidy(text.join('')).replace(/^ +/,'') || 'A'
     input.setSelectionRange(caret,caret+1)
   }
   function navigate(step) {
     if (performance.now()-opened < 450) return
     const focus = document.activeElement
-    const visible = [...host.querySelectorAll('button,input:not([tabindex="-1"]),.list')].filter(b=>b.offsetParent && !b.disabled)
+    const visible = [...host.querySelectorAll('button,input:not([tabindex="-1"]),.list,a[data-pad]')].filter(b=>b.offsetParent && !b.disabled)
     if (focus === field || focus === renameField) {
       if (Math.abs(step) === 2) return spin(focus,step < 0 ? 1 : -1)
       if (step === 1 && caret < Math.min(longest-1,focus.value.length)) {
@@ -590,7 +621,8 @@ export function racePanel({host,board,view,device,outfits}) {
     }
   }
 
-  return {results:openResults,board:openBoard,back,navigate,
+  return {results:openResults,board:openBoard,back,navigate,use,
+    get subject(){return board},
     get open(){return !results.hidden || !table.hidden},
     get showing(){return !host.hidden && !table.hidden}}
 }

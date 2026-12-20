@@ -1,5 +1,6 @@
 import { walkY, asphalt } from '../street/map.js'
 import { sprayUV } from './sprays.js'
+import { keep } from '../../render/keep.js'
 
 // Each crown sheds one small group of leaves in a long cycle. The timing
 // is absolute, so scrubbing back to a moment restores the same gust.
@@ -29,6 +30,7 @@ export function finishCrown(ctx,leaves,loose,material) {
   }
   const mesh = leaves.build(ctx,material)
   const {position,normal} = mesh.geometry.attributes
+  keep(position,normal)
   const first = position.count-4*loose.length
   ctx.tick((t,dt,camera)=>{
     let low = position.count, high = first

@@ -71,7 +71,9 @@ void main() {
   gl_FragColor=vec4(pigment,a*colorInk.a);
 }`
 
-export function createNib(ctx) {
+// `limit` is the most points one frame can hold: the player's own lines
+// and marks need 512; a surface for more lines than those asks for more.
+export function createNib(ctx,limit=512) {
   const viewport=new T.Vector4(),face=new T.Vector3()
   const material=new T.ShaderMaterial({
     vertexShader,fragmentShader,
@@ -80,7 +82,7 @@ export function createNib(ctx) {
     side:T.DoubleSide,forceSinglePass:true
   })
   // Two spools of 187 points, four gestures of nine and up to 28 flecks of three.
-  const stride=15, limit=512
+  const stride=15
   const data=new Float32Array(2*limit*stride)
   const vertices=new T.InterleavedBuffer(data,stride).setUsage(T.DynamicDrawUsage)
   const geometry=new T.BufferGeometry()
@@ -136,5 +138,5 @@ export function createNib(ctx) {
     }
     count=size=start=0
   }
-  return {begin,point,end,flush,face}
+  return {begin,point,end,flush,face,mesh}
 }

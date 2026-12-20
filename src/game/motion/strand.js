@@ -2,16 +2,23 @@ import { Vector3, MathUtils } from 'three'
 import { hooks } from './hooks.js'
 
 const { clamp, smoothstep } = MathUtils
+// A held line that has gone over the top of its swing lets go after LOOSE
+// seconds up there, or once the body is OVER of its length (at least
+// OVER_MIN m) above the grip and still climbing away from it.
+const LOOSE = 3, OVER = .5, OVER_MIN = 8
 
 // A one-way rope constraint. Take up slack as we approach, pay in line
 // under load, and keep the tangential velocity on release.
 export function strand(geo,body,p,v,action) {
-  const {pick,clear} = hooks(geo)
+  const {pick,clear,found} = hooks(geo)
   const origin = new Vector3(), axis = new Vector3(), tangent = new Vector3()
   const course = new Vector3(), aim = new Vector3(), drift = new Vector3()
   let fast = 0
   let length, last, hand = 1, delay = 0
   let turn = 0, boost = 0, span, elapsed, peak = 0, back = false
+  // `solid`: what a cast line hangs from (-1 for a hoist). `slack`: a held
+  // line has gone over the top of its arc. `loose`: for how long.
+  let solid = -1, slack = false, loose = 0
 
   function reset() {
     drift.set(0,0,0)
@@ -35,7 +42,10 @@ export function strand(geo,body,p,v,action) {
     action.hand = 0
     action.tension = 0
     action.anchor = null
+    action.slack = 0
     fast = peak = 0
+    solid = -1
+    slack = false
   }
 
   function attach(dt,heading,pitch,power) {
@@ -52,12 +62,14 @@ export function strand(geo,body,p,v,action) {
       return false
     }
     cancel()
-    back = false
+    back = slack = false
+    solid = found()
     course.copy(heading)
     axis.subVectors(anchor,origin)
     length = axis.length()
     action.hand = axis.x*course.z-axis.z*course.x > 0 ? 1 : -1
     action.anchor = anchor
+    action.slack = 0
     catchSpeed()
     return true
   }
@@ -180,9 +192,12 @@ export function strand(geo,body,p,v,action) {
     return wait
   }
 
-  function visible() {
+  // A cast line is not cut by the solid it hangs from: the ledge under the
+  // grip, or the corner of its own tower. A climb's line sees as it
+  // always has.
+  function visible(strict) {
     origin.copy(p).y += 1.28
-    return clear(origin,action.anchor)
+    return !geo.occluded(origin,action.anchor,strict ? -1 : solid)
   }
 
   function swing(dt,heading,steer,powered,pitch,rising,approach) {
@@ -190,11 +205,17 @@ export function strand(geo,body,p,v,action) {
     origin.copy(p).y += 1.28
     axis.subVectors(anchor,origin)
     const ahead = axis.dot(course), dist = axis.length()
-    if (dist < 4 || axis.y < .95 || !clear(origin,anchor)) return false
-    const across = Math.hypot(v.x,v.z)
     const hoisting = rising || approach
+    // A climb's line ends level with its grip or out of sight. A swing's
+    // line is cut by what blocks it after the move (see visible).
+    if (dist < 4 || hoisting && (axis.y < .95 || !clear(origin,anchor))) return false
     // A held line stays on until the player lets go: past the low point
-    // it carries on as a pendulum, up, and back if the speed runs out.
+    // it carries on as a pendulum, up, over the top if the speed is
+    // there, and back if it runs out.
+    if (!hoisting && axis.y < .95) return over(dt,dist)
+    slack = false
+    action.slack = 0
+    const across = Math.hypot(v.x,v.z)
     // Only the line thrown ahead to reach a wall is taken in by itself.
     if (approach && !rising) {
       if (age > .23 && steer > .6 && course.dot(heading) < -.25) return false
@@ -309,6 +330,30 @@ export function strand(geo,body,p,v,action) {
       }
     }
     const tension = clamp((load/dt+reel)*.022,0,1)
+    action.tension += (tension-action.tension)*(1-Math.exp(-dt*14))
+    peak = Math.max(action.tension,peak-dt*1.4)
+    return true
+  }
+  // Level with the grip or above it the line pulls only when the body is
+  // as far out as the line is long, so it hangs loose over the top. Back
+  // below the grip it is an ordinary swing again, taking up what slack is
+  // left as it always does. A climb's line never comes here.
+  function over(dt,dist) {
+    if (!slack) {
+      slack = true
+      loose = 0
+    }
+    loose += dt
+    axis.multiplyScalar(1/dist)
+    const radial = v.dot(axis)
+    if (loose > LOOSE || -axis.y*dist > Math.max(OVER_MIN,OVER*length) && v.y > 0 && radial < 0) return false
+    const side = Math.max(0,v.lengthSq()-radial*radial)
+    const radius = Math.sqrt(Math.max(0,length*length-side*dt*dt))
+    const cap = Math.min(150,84+side/dist)
+    const load = clamp((dist-radius)/dt-radial,0,dt*cap)
+    v.addScaledVector(axis,load)
+    action.slack = Math.max(0,length-dist)
+    const tension = clamp(load/dt*.022,0,1)
     action.tension += (tension-action.tension)*(1-Math.exp(-dt*14))
     peak = Math.max(action.tension,peak-dt*1.4)
     return true

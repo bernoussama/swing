@@ -2,17 +2,22 @@
 // the city alone in free roam, with no marks of the race on it. It turns
 // with the camera, so the next checkpoint sits left or right of where you
 // are looking, as the stick steers. A checkpoint beyond the edge waits on
-// the rim, never hidden behind the player's marker. A 2D canvas, redrawn a
-// dozen times a second; nothing is allocated per redraw.
+// the rim, never hidden behind the player's marker. The other players in
+// the city are small pale dots, under the checkpoints and the marker. A 2D
+// canvas, redrawn a dozen times a second; nothing is allocated per redraw.
 const paper = '#ffedcf', ink = '#201b34', cool = '#47d8c7'
 const ground = '#2e2c3a', river = '#26548c', arrow = '#ff7a4a'
 // The roofs, in bands of height above the street: low and dusky, the
 // towers warm, the tallest gold.
 const tiers = [30,80,150,250]
 const roofs = ['#5c5678','#8070a8','#b082be','#e896aa','#ffce78']
+// The same colours on the big map (atlas.js), so it reads as this map grown.
+export const colours = {paper,ink,cool,ground,river,arrow,roofs}
 const reach = 420
 // Metres to a pixel of the plan of the city drawn under the map.
 const plan = 2
+// Most other players dotted on the map: as many as a page ever holds.
+const crowd = 320
 // The street, in metres: heights on the map count from here.
 const street = -19.2
 
@@ -42,8 +47,8 @@ export function footprints(shapes=[]) {
 }
 
 // Paint the water and the footprints once onto a canvas in world units,
-// north up. Flat colour and no outlines: at the map's size the bands read
-// as the shape of the city.
+// x across and z down. Flat colour and no outlines: at the map's size the
+// bands read as the shape of the city.
 function paint(blocks,water) {
   if (!blocks?.length || typeof document === 'undefined') return null
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity
@@ -82,7 +87,8 @@ function paint(blocks,water) {
   return {canvas,x0:x0-plan,z0:z0-plan}
 }
 
-export function minimap(parent,blocks,water) {
+// `north`: the city's north as a direction on the ground, [x, z].
+export function minimap(parent,blocks,water,north=[0,1]) {
   let city = null, painted = false
   const canvas = document.createElement('canvas')
   canvas.className = 'map'
@@ -100,8 +106,13 @@ export function minimap(parent,blocks,water) {
     scale = ratio
   }
 
+  // Where the others are, x and z of each, read anew at each redraw.
+  const spots = new Float32Array(crowd*2)
+
   // Without marks, only the plan, the player and north: no checkpoints.
-  function draw(run,camera,now,marks=true) {
+  // `others`, if any, is the crowd: `spots(into)` writes x and z of every
+  // other player into the array and returns how many (crowd/index.js).
+  function draw(run,camera,now,marks=true,others=null) {
     // A dozen times a second, and at once when the marks come or go.
     if (now-last < .08 && now >= last && marks === kept) return
     last = now
@@ -140,6 +151,30 @@ export function minimap(parent,blocks,water) {
     c.strokeStyle = ink
     c.stroke()
     c.restore()
+    // Everyone else in the city within the map's reach: one path of small
+    // dots, pale with a dark ring, where the player's own marker is a
+    // large orange arrow. A dot is the same share of a small map as of a
+    // large one, so a full street does not run together on a phone.
+    const n = others ? others.spots(spots) : 0
+    if (n) {
+      const dot = Math.min(2*scale,Math.max(1.3*scale,size/62)), far = edge-dot-scale
+      let any = false
+      c.beginPath()
+      for (let i=0;i<n;i++) {
+        const x = sx(spots[i*2],spots[i*2+1]), y = sy(spots[i*2],spots[i*2+1])
+        if ((x-r)*(x-r)+(y-r)*(y-r) > far*far) continue
+        c.moveTo(x+dot,y)
+        c.arc(x,y,dot,0,2*Math.PI)
+        any = true
+      }
+      if (any) {
+        c.lineWidth = .75*dot
+        c.strokeStyle = ink
+        c.stroke()
+        c.fillStyle = paper
+        c.fill()
+      }
+    }
     // The checkpoint to reach, bright, and once one is passed the one after
     // it, small and faint. Held on the rim when far. No line of the course.
     if (marks && state !== 'idle') for (let j=mark>0?1:0;j>=0;j--) {
@@ -183,7 +218,8 @@ export function minimap(parent,blocks,water) {
     c.strokeStyle = ink
     c.stroke()
     // North, on the rim.
-    const nx = sx(p.x,p.z+1)-r, ny = sy(p.x,p.z+1)-r, nl = Math.hypot(nx,ny) || 1
+    const ax = p.x+north[0], az = p.z+north[1]
+    const nx = sx(ax,az)-r, ny = sy(ax,az)-r, nl = Math.hypot(nx,ny) || 1
     c.font = `800 ${9*scale}px Barlow,sans-serif`
     c.textAlign = 'center'
     c.textBaseline = 'middle'

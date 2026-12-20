@@ -1,6 +1,7 @@
 // The picture a player shares: the finish frame, the time and where to play.
-import { title } from './course.js'
+import { course } from './chosen.js'
 import { time } from './hud.js'
+import { cityName } from '../../map.js'
 
 const W = 1200, H = 630
 const face = "'Barlow Condensed',sans-serif"
@@ -8,7 +9,7 @@ const face = "'Barlow Condensed',sans-serif"
 const home = __SITE__
 export const site = new URL(home.origin).host
 export const link = home.origin+'/'
-export const words = result => 'I ran the '+title+' in '+time(result.time)+' in '+home.title+'. Can you beat it?'
+export const words = result => 'I ran the '+course.title+' in '+cityName()+' in '+time(result.time)+'. Can you beat it?'
 
 // Copy the frame just painted, before the browser presents and clears it.
 export function snapshot(source,into) {
@@ -54,6 +55,7 @@ function dusk(c) {
 }
 
 export async function picture({frame,result,name,rank}) {
+  const { title } = course
   await Promise.all([document.fonts?.load("italic 800 100px "+face),document.fonts?.load("500 30px Barlow")]).catch(()=>{})
   const canvas = document.createElement('canvas')
   canvas.width = W
@@ -82,6 +84,7 @@ export async function picture({frame,result,name,rank}) {
   // The course and the time are the picture's words; the game names nothing.
   text(title.toUpperCase(),59,117,86,'#ef6161')
   text(title.toUpperCase(),54,112,86,'#ffedcf')
+  text(cityName().toUpperCase(),58,160,36,'#ffbd75')
   if (result.record) {
     const w = (c.font = 'italic 800 34px '+face, c.measureText('NEW BEST').width)
     slab(c,[[58,190],[94+w,184],[90+w,234],[54,238]],'#5fe3cb')

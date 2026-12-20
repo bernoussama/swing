@@ -91,16 +91,22 @@ vec3 air(vec3 rgb, vec3 worldPoint){
   vec3 washedB = mix(rgb,fogB,hazeB*(1.-preserveB));
   // Seen from above, the streets sink into a flat mist of rose and
   // blue and only the roofs and upper stories stay drawn.
-  float dropB = max(0.,cameraPosition.y-worldPoint.y);
-  float sunkB = mist.x*.7*(1.-exp(-dropB*.011))*exp(-max(0.,worldPoint.y+21.)*.029);
-  vec3 mistB = mix(mix(vec3(.37,.41,.80),vec3(.72,.42,.64),forwardB),vec3(.065,.10,.30),night);
-  washedB = mix(washedB,mistB,sunkB*(1.-min(1.,preserveB+.5*glimmerB)));
+  if(mist.x>0.){
+    float dropB = max(0.,cameraPosition.y-worldPoint.y);
+    float sunkB = mist.x*.7*(1.-exp(-dropB*.011))*exp(-max(0.,worldPoint.y+21.)*.029);
+    vec3 mistB = mix(mix(vec3(.37,.41,.80),vec3(.72,.42,.64),forwardB),vec3(.065,.10,.30),night);
+    washedB = mix(washedB,mistB,sunkB*(1.-min(1.,preserveB+.5*glimmerB)));
+  }
   // Against the light each row of buildings is a paler, flatter shape
   // than the one in front, until the last burns out into the sky.
   // Only the shaded side fades. A lit cornice keeps its gold.
-  float burnB = mist.x*sunsetB*(1.-night)*(1.-exp(-max(0.,reachB-30.)*.0026));
-  float shadedB = 1.-smoothstep(.3,.62,max(washedB.r,max(washedB.g,washedB.b)));
-  vec3 emberB = mix(vec3(.80,.47,.60),vec3(1.06,.68,.55),haloB);
-  return mix(washedB,emberB,.66*burnB*shadedB*(1.-min(1.,preserveB)));
+  vec3 burntB = washedB;
+  if(mist.x>0.){
+    float burnB = mist.x*sunsetB*(1.-night)*(1.-exp(-max(0.,reachB-30.)*.0026));
+    float shadedB = 1.-smoothstep(.3,.62,max(washedB.r,max(washedB.g,washedB.b)));
+    vec3 emberB = mix(vec3(.80,.47,.60),vec3(1.06,.68,.55),haloB);
+    burntB = mix(washedB,emberB,.66*burnB*shadedB*(1.-min(1.,preserveB)));
+  }
+  return burntB;
 }
 `

@@ -102,6 +102,22 @@ export function contacts(ctx){
     mat.makeRotationY(angle).scale(scale.set(w,1,d)).setPosition(x,y+.007,z)
     mesh.setMatrixAt(i,mat)
   }
+  // A map that builds its ground in pieces after the load lays each
+  // piece's resting shade the same way: seven numbers a spot, x, y, z,
+  // w, d, alpha and yaw. The mesh is the caller's to add and dispose.
+  ctx.restingShade=list=>{
+    const n=list.length/7,geo=new T.PlaneGeometry(2,2).rotateX(-Math.PI*.5)
+    const mesh=new T.InstancedMesh(geo,cast,n),weight=new Float32Array(n)
+    for(let i=0;i<n;i++){
+      const [x,y,z,w,d,alpha,yaw]=list.subarray(7*i,7*i+7)
+      set(mesh,i,x,y,z,w,d,yaw)
+      weight[i]=alpha
+    }
+    geo.setAttribute('weight',new T.InstancedBufferAttribute(weight,1))
+    mesh.renderOrder=-1
+    mesh.computeBoundingSphere()
+    return mesh
+  }
   return ()=>{
     const feetGeo=spotGeo.clone()
     const mesh=new T.InstancedMesh(spotGeo,cast,spots.length)

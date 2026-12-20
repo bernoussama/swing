@@ -5,14 +5,16 @@
 // the Worker needs nothing from the game. A test keeps the two in step.
 // Retuning the movement bumps this, and only this: the leaderboard and best
 // times carry over, and every board row records the physics it was set on.
-export const physics = '2.6'
+export const physics = '2.8'
 // The key of the leaderboard and of the best times kept in the browser. It
-// changes only when the course itself changes so that old times can no
-// longer be compared, and a fresh board is wanted. It still reads "p2.5"
-// from when it was made from the physics version; it no longer follows it,
-// so every board and stored best stays where it is.
+// never changes: not with the movement, and not when the course itself is
+// changed, which keeps this key too. Boards and stored bests are kept for
+// good, and a test holds the key. It still reads "p2.5" from when it was
+// made from the physics version; it no longer follows it.
 export const version = 'loop-15-p2.5'
 export const title = 'Summit Run'
+// North on the race map, a direction on the ground (x, z).
+export const north = [0,1]
 
 // The race starts on the summit roof: the clock runs from the moment you
 // leave it, by any way off, until you enter the last sphere.

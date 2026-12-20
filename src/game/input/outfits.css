@@ -1,7 +1,7 @@
 /* The Character panel: in the pause card, placed just as the menu is, on
    every screen, while a person or a set is tried on. Three swatches a row, each a 44 pixel target or
    larger, named, a locked one with what it asks for. */
-.ink-controls dialog:has(>.panel:not([hidden])>.outfits)::backdrop {background:#100c2418}
+body:has(.ink-controls dialog[open]>.panel:not([hidden])>.outfits)::after {background:#100c2418}
 .ink-controls .outfits {outline:none}
 .ink-controls .outfits header {margin:0;padding-bottom:11px}
 .ink-controls .outfits h2 {font-size:34px}

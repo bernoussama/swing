@@ -8,7 +8,7 @@ const SLOPE_UP = 1 / Math.sqrt(1 + GRADE*GRADE)
 const clamp = (x,l,h) => Math.min(Math.max(x,l),h)
 const cell = x => Math.floor(x/CELL)
 
-function prepare(s, raw, id, dynamic) {
+export function prepare(s, raw, id, dynamic) {
   // A traffic slot can hold a different vehicle after its route wraps.
   // Refresh optional fields too, including velocities omitted on trains.
   s.x = raw.x
@@ -272,6 +272,53 @@ function cameraHit(s,a,dx,dy,dz,r,limit,part=FLIGHT) {
   return contact
 }
 
+// Solids too large for the fine grid (a long rotated quay or a bridge's
+// cable has a box hundreds of metres wide) are also filed by coarse square.
+// A query is handed, of all of them, those filed under the squares its box
+// covers, in their order in the list: every solid whose box meets the
+// query's is among them, so the query keeps exactly the solids, in exactly
+// the order, that a pass over the whole list would. A short list is walked
+// whole, as before.
+const COARSE = 64, SHORT = 48, SQUARES = 64
+export function spread(list) {
+  if (list.length <= SHORT) return {collect:(x0,z0,x1,z1,collect) => collect(list)}
+  const squares = new Map(), always = []
+  list.forEach((s,k) => {
+    if (![s.minX,s.maxX,s.minZ,s.maxZ].every(Number.isFinite)) { always.push(k); return }
+    const i0 = Math.floor(s.minX/COARSE), i1 = Math.floor(s.maxX/COARSE)
+    const j0 = Math.floor(s.minZ/COARSE), j1 = Math.floor(s.maxZ/COARSE)
+    if ((i1-i0+1)*(j1-j0+1) > 4096) { always.push(k); return }
+    for (let j = j0; j <= j1; ++j) for (let i = i0; i <= i1; ++i) {
+      const key = j*65536+i
+      let square = squares.get(key)
+      if (!square) squares.set(key,square = [])
+      square.push(k)
+    }
+  })
+  const seen = new Int32Array(list.length), picked = []
+  const chosen = []
+  let mark = 0
+  function collect(x0,z0,x1,z1,collect) {
+    const i0 = Math.floor(x0/COARSE), i1 = Math.floor(x1/COARSE)
+    const j0 = Math.floor(z0/COARSE), j1 = Math.floor(z1/COARSE)
+    // A box over many squares, or one that is not finite: walk them all.
+    if (!((i1-i0+1)*(j1-j0+1) <= SQUARES)) return collect(list)
+    if (++mark === 2147483647) { seen.fill(0); mark = 1 }
+    picked.length = 0
+    for (const k of always) { seen[k] = mark; picked.push(k) }
+    for (let j = j0; j <= j1; ++j) for (let i = i0; i <= i1; ++i) {
+      const square = squares.get(j*65536+i)
+      if (square) for (const k of square) if (seen[k] !== mark) { seen[k] = mark; picked.push(k) }
+    }
+    picked.sort((a,b) => a-b)
+    chosen.length = picked.length
+    for (let n = 0; n < picked.length; ++n) chosen[n] = list[picked[n]]
+    collect(chosen)
+    chosen.length = 0
+  }
+  return {collect}
+}
+
 export function geometry(ctx,initialPosition) {
   // Static IDs are indices in ctx.shapes. Fixed-order movers such as
   // trains occupy the next slots. Nearby cars can enter and leave the
@@ -291,6 +338,7 @@ export function geometry(ctx,initialPosition) {
       bucket.push(s)
     }
   }
+  const wide = spread(large)
 
   // Traffic uses a compact grid of centre points. Pad queries by half a
   // cell and handle objects wider than a cell (trains) separately.
@@ -369,8 +417,11 @@ export function geometry(ctx,initialPosition) {
         const bucket = grid.get(j*4096+i)
         if (bucket) collect(bucket)
       }
-      collect(large)
+      wide.collect(x0,z0,x1,z1,collect)
     } else collect(fixed)
+    // A streamed world lends its nearby solids, already prepared: those
+    // in the box asked about.
+    ctx.streamed?.query(x0,z0,x1,z1,collect,y0,y1)
     y0 -= lift*vertical
     y1 += lift*vertical
     if (moving.length && y0 <= high && y1 >= low) {

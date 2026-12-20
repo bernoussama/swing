@@ -294,7 +294,7 @@ export function optics() {
   let packed=new Float32Array(stride*4096),count=0
   function patch(mode,x,y,z,w,d,color,power,dx=0,dz=1,shift=0) {
     if(count===packed.length){
-      const next=new Float32Array(packed.length*2)
+      const next=new Float32Array(Math.max(stride*1024,packed.length*2))
       next.set(packed)
       packed=next
     }
@@ -341,7 +341,10 @@ export function optics() {
       patch(7,x,y+.034,z,curb?2.46:1.9,curb?1.43:5.2,color,power,Math.sin(yaw),Math.cos(yaw))
       mark(x,y,z)
     },
-    build(ctx) {
+    // reserve: room in the stream for this many floats of visible marks,
+    // for a world that keeps adding fixtures after it is built (the glow
+    // of a later fixture is its caller's to throw).
+    build(ctx,{reserve=0}={}) {
       packed=packed.slice(0,count)
       if(ctx.glow)for(let i=0;i<count;i+=stride){
         const type=packed[i+5]
@@ -356,7 +359,7 @@ export function optics() {
       const quad=new PlaneGeometry(2,2),geo=new InstancedBufferGeometry()
       geo.setAttribute('position',quad.attributes.position)
       geo.setIndex(quad.index)
-      const stream=new InstancedInterleavedBuffer(new Float32Array(count),stride)
+      const stream=new InstancedInterleavedBuffer(new Float32Array(Math.max(count,reserve)),stride)
       stream.setUsage(DynamicDrawUsage)
       for(const [name,n,offset] of [['source',3,0],['shape',3,3],['lamp',4,6],['tint',3,10]])
         geo.setAttribute(name,new InterleavedBufferAttribute(stream,n,offset))
@@ -380,6 +383,7 @@ export function optics() {
           const range=viewer.distanceToSquared(sphere.center)
           sphere.radius=range<165**2 ? 14 : 5
           if(range>=310**2 || !frustum.intersectsSphere(sphere))continue
+          if(count+end-start>stream.array.length)break
           // Keep an unchanged prefix on the GPU. Signals animate entirely
           // from the clock even while the camera and its view are still.
           if(offset<0 && shown[n]!==fixture)offset=count

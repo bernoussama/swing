@@ -3,6 +3,7 @@
 // from a page loaded before they were sent) go to storage, never a path
 // through the city, a list of actions or a network ID.
 import {lookIn} from '../src/game/look.js'
+import {trouble} from './trouble.js'
 const counts=['swings','dives','jumps','climbs','resets','challenges','finishes','shares']
 const clocks=['swing_ms','run_ms','air_ms','climb_ms','swim_ms']
 const metrics=['active_ms','frames',...counts,'metres','peak_cms',...clocks]
@@ -51,7 +52,9 @@ function reply(status){
   return new Response(null,{status,headers:{'Cache-Control':'no-store'}})
 }
 
-export async function activity(request,db,now=Date.now()){
+// `send` (tally.js), when given, takes the record to be written a few
+// seconds later with others, and the request is answered at once.
+export async function activity(request,db,now=Date.now(),{send}={}){
   const size=Number(request.headers.get('Content-Length'))
   if(!db||request.method!=='POST'||request.headers.get('Origin')!==new URL(request.url).origin||
     request.headers.get('Content-Type')?.split(';')[0]!=='application/json'||
@@ -65,18 +68,20 @@ export async function activity(request,db,now=Date.now()){
     const time=Math.floor(now/1000)
     const head=[session,player,date(now),time,p.input,time,p.revision,p.live]
     const {person,outfit,rope}=lookIn(p)
+    if(send){
+      send([{table:'play',row:Object.fromEntries([...fields.map((k,i)=>[k,i<head.length?head[i]:p[k]]),
+        ['person',person],['outfit',outfit],['rope',rope]])}])
+      return reply(204)
+    }
     try{
       await db.prepare(snapshot).bind(...head,...metrics.map(k=>p[k]),person,outfit,rope).run()
     }catch(error){
       if(!/shares/.test(String(error?.message)))throw error
       await db.prepare(legacy).bind(...head,...metrics.filter(k=>k!=='shares').map(k=>p[k]),person,outfit,rope).run()
     }
-    // Prune in small indexed batches as players arrive. An empty site
-    // creates no recurring jobs, and no history beyond this window is read.
-    if(p.revision===1)await db.prepare(`DELETE FROM play_sessions WHERE session_id IN
-      (SELECT session_id FROM play_sessions WHERE day<? LIMIT 200)`).bind(date(now-89*day)).run()
     return reply(204)
-  }catch{
+  }catch(error){
+    trouble('play',error)
     return reply(503)
   }
 }

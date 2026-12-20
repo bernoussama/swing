@@ -2,17 +2,18 @@ import { annex, mills } from '../../world/street/map.js'
 
 // Keep directional input intact at the shoreline and district edges.
 // Slow the outward component without turning the player.
-export function winds({expanded,borough,crossing}) {
+export function winds({expanded,borough,crossing,edges:own}) {
   const east = crossing || borough ? 953 : expanded ? 380 : 219
   const north = crossing || borough ? 1218 : expanded ? 553 : 260
-  const base = [
+  // A world can set its own edges: [axis, limit, +1 for a lower bound or -1].
+  const base = own ?? [
     ['x',24-east,1], ['x',east,-1],
     ['z',crossing ? -1272 : -134,1], ['z',north,-1]
   ]
   // The inland quarter is a rectangle joined to the far edge, as wide as
   // the city on the west and narrower on the east.
   // Together they form a T, so the edges that apply depend on where you are.
-  const inland = borough ? {
+  const inland = borough && !own ? {
     west:mills.avenues[0]+1, east:annex.avenues.at(-1)-1, end:annex.crossings.at(-1)-1
   } : null
   const far = ['z',inland?.end,-1]

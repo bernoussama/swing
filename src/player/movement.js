@@ -763,6 +763,7 @@ function arm({joints,pose},leg,body) {
 export function movement({table,root,uniforms,feet,eyes}) {
   const rig=skeleton(table)
   const {joints,legs,pose}=rig
+  table.rig=rig
   const perform=repertoire()
   const fly=acrobat({rig,root,table,uniforms,feet})
   const prepare=windup()

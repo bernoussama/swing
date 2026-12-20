@@ -1,14 +1,16 @@
 import { defineConfig } from 'vite'
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import sharp from 'sharp'
-import { framed, fullGame } from './src/card.js'
+import { framed, fullGame, newTab, plainClick, tabKey, guardLink } from './src/card.js'
+import { count as phrases } from './src/sound/phrases.js'
+import { headersFile, uploadable } from './worker/files.js'
 
 // How links to the game look when shared. Crawlers read only the static
 // HTML and need absolute URLs, so the page head is written for one address:
 // change `origin` in a fork.
 const site={
-  origin:'https://swing.earthtojake.com',
+  origin:'https://swingverse.app',
   title:'swingverse',
   description:'Swing between towers through a painted city at sunset. Free in your browser: explore, or race the clock.',
   image:'share/card.jpg',
@@ -103,7 +105,8 @@ async function icons(out){
 // would. Sound stays off until asked for, framed or not. Pointer lock and
 // fullscreen may be refused in a frame; the game then uses drag-to-look and
 // hides its fullscreen option. Framed, a link in the top-right corner opens
-// the full site in a new tab, on the poster and through the game.
+// the full site in a new tab, on the poster and through the game; on a plain
+// mouse click it first says how to open one free of the frame's sandbox.
 function bootstrap(html,version){
   const entry=/<script type="module" crossorigin src="([^"]+)"><\/script>\s*/
   const src=html.match(entry)?.[1]
@@ -130,6 +133,43 @@ function bootstrap(html,version){
 }
 /* On a short card the jump button comes up close: the link keeps clear of it. */
 @media (max-width:419px) and (max-height:260px){#open-full{height:34px}}
+#new-tab{position:fixed;inset:0;z-index:40;display:grid;place-items:center;padding:10px;background:#100c2461;
+  color:#201b34;font:500 15px/1.35 system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+#new-tab .sheet{position:relative;width:min(430px,100%);max-height:100%;overflow:auto;padding:16px 20px 18px;
+  background:radial-gradient(ellipse at 12% 18%,#fff5d9 7%,transparent 63%),#ffedcf;
+  box-shadow:-2px 2px #1d1a36,2px 2px #1d1a36,4px 6px #ef6161;transform:rotate(-.55deg)}
+#new-tab h2{margin:0 40px 8px 0;font:italic 800 25px/1 system-ui,sans-serif;letter-spacing:-.02em;
+  text-transform:uppercase;text-shadow:-1.2px 1px #ff9f74}
+#new-tab p{margin:0 0 12px}
+#new-tab .how{margin:0 -3px;padding:1px 3px;border-radius:3px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+#new-tab .how.nudge{background:#ffbd75;animation:new-tab-nudge .8s ease}
+@keyframes new-tab-nudge{0%{background:#ffbd7500}30%{background:#ff9f74}}
+#new-tab kbd{display:inline-block;min-width:22px;padding:2px 5px;border-radius:3px;background:#201b34;color:#ffedcf;
+  font:700 13px/1.15 system-ui,sans-serif;text-align:center}
+#new-tab .go,#new-tab button{display:flex;align-items:center;justify-content:center;gap:7px;border:0;margin:0;
+  font:700 15px/1 system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
+#new-tab .go{height:44px;margin-bottom:12px;background:#201b34;color:#ffedcf;text-decoration:none;transform:rotate(.4deg)}
+#new-tab .go svg{width:17px;height:17px;color:#ffbd75}
+#new-tab .go:hover,#new-tab .go:focus-visible{background:#473150}
+#new-tab .or{margin-bottom:6px;font-size:14px}
+#new-tab .copy{display:flex;gap:8px}
+#new-tab input{flex:1;min-width:0;height:38px;padding:0 9px;border:2px solid #201b34;border-radius:0;background:#fff8e8;
+  color:#201b34;font:500 14px/1 ui-monospace,Menlo,Consolas,monospace;-webkit-user-select:text;user-select:text}
+#new-tab .copy button{flex:none;min-width:96px;height:38px;padding:0 12px;background:#ffbd75;color:#201b34}
+#new-tab .copy button:hover{background:#ffce94}
+#new-tab .close{position:absolute;top:6px;right:6px;width:38px;height:38px;padding:0;background:none;color:#201b34}
+#new-tab .close svg{width:18px;height:18px}
+#new-tab :focus-visible{outline:2px solid #ef6161;outline-offset:2px}
+/* On a short card, as X plays it at 600 by 314, a tighter sheet. */
+@media (max-height:380px){
+  #new-tab .sheet{padding:11px 16px 13px}
+  #new-tab h2{font-size:22px;margin-bottom:6px}
+  #new-tab p{margin-bottom:9px}
+  #new-tab .go{height:40px;margin-bottom:9px}
+  #new-tab .or{margin-bottom:5px}
+  #new-tab input,#new-tab .copy button{height:36px}
+}
+@media (prefers-reduced-motion:reduce){#new-tab .how.nudge{animation:none}}
 </style>
 </head>`).replace('</body>',`<script>
 {
@@ -142,6 +182,8 @@ function bootstrap(html,version){
   if(!(${framed})())start()
   else{
     document.body.insertAdjacentHTML('afterbegin',${JSON.stringify(fullGame(site.origin))})
+    const guard=${guardLink}
+    guard(document.getElementById('open-full'),${JSON.stringify(newTab(site.origin))},${plainClick},${tabKey})
     const poster=document.createElement('button')
     poster.type='button'
     poster.id='poster'
@@ -176,7 +218,9 @@ export default defineConfig(({command,mode})=>{
   const capture=target==='capture'
   const signup=process.env.SIGNUP==='on'
   if(!existsSync('out/pack.bin'))throw Error('Run npm run pack to prepare the scene.')
-  if(['rooftops','crossings'].some(name=>!existsSync('out/sound/'+name+'.mp3'))){
+  // The city's sheet and the score, a file to a phrase.
+  const audio=['crossings',...Array.from({length:phrases},(_,n)=>'rooftops-'+n)]
+  if(audio.some(name=>!existsSync('out/sound/'+name+'.mp3'))){
     throw Error('Run npm run sound to prepare the audio.')
   }
   // Each pack is served in blocks named by its hash: the scene, and one
@@ -224,12 +268,36 @@ export default defineConfig(({command,mode})=>{
         await icons(out)
       }
     },{
+      // The island map's tiles, made by tools/island from open city data.
+      name:'island',
+      writeBundle({dir:out}){
+        if(existsSync('data/island/index.json'))cpSync('data/island',out+'/island',{recursive:true,filter:src=>!src.endsWith('.md')&&!src.endsWith('centreline.json')&&!src.endsWith('zones.json')})
+      }
+    },{
       name:'scene-blocks',
       async writeBundle({dir:out}){
         mkdirSync(out+'/scene',{recursive:true})
         for(const [pack,parts] of blocks)for(const {url,offset,length} of parts){
           writeFileSync(out+'/'+url,pack.subarray(offset,offset+length))
         }
+      }
+    },{
+      // Deployed, the asset host sends the files by itself, with the headers
+      // the Worker gives them (worker/files.js), and runs the Worker only for
+      // the page, the scene and its own routes. Every file written must be
+      // one it may send so, or one kept behind the Worker.
+      name:'headers',
+      writeBundle({dir:out}){
+        writeFileSync(out+'/_headers',headersFile())
+      },
+      closeBundle(){
+        const out='out/'+target,stray=[]
+        const walk=dir=>{for(const entry of readdirSync(out+dir,{withFileTypes:true})){
+          if(entry.isDirectory())walk(dir+'/'+entry.name)
+          else if(!uploadable(dir+'/'+entry.name))stray.push(dir+'/'+entry.name)
+        }}
+        walk('')
+        if(stray.length)throw Error('Not served, or not served as the Worker would: '+stray.slice(0,5).join(', '))
       }
     }]
   }

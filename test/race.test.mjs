@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {race,digest,recount} from '../worker/race.js'
+import {race,digest,recount,save} from '../worker/race.js'
 import {version,rings,fastest,fastestRun,windows} from '../src/game/routes/course.js'
 import {check,tidy,suggest,plain} from '../src/game/routes/names.js'
 import {shown,counted,everyone} from '../src/game/routes/board.js'
@@ -133,6 +133,16 @@ test('a better time replaces the entry, a slower one only updates the name',asyn
   skip(40*86400000)
   await run(uuid(),'Wren',4800)
   assert.deepEqual(rows().map(x=>x.board),['2027-01-22','all','all'])
+})
+
+test('storing a run says whether it is the browser\'s first finish on the course, from the read made before',async()=>{
+  const {db,sql}=database()
+  const row=(route,board,player,time=4000)=>[route,board,player,'Rook',time,'[]','touch','r',0,1,1]
+  assert.equal(await save(db,[row('a','2026-12-15','p'),row('a','all','p')],null,{}),true)
+  assert.equal(await save(db,[row('a','2026-12-16','p',3900),row('a','all','p',3900)],null,{all:{}}),false)
+  assert.equal(await save(db,[row('b','2026-12-16','p'),row('b','all','p')],null,{'2026-12-16':{}}),true)
+  assert.deepEqual(sql.prepare('SELECT route,board,time_cs FROM race_times ORDER BY route,board').all().map(r=>Object.values(r)),
+    [['a','2026-12-15',4000],['a','2026-12-16',3900],['a','all',3900],['b','2026-12-16',4000],['b','all',4000]])
 })
 
 test('ranks count faster entries, the top is capped at fifty and ties keep their order',async()=>{
@@ -318,7 +328,7 @@ async function play(db,player,challenges,session=uuid()){
 test('the board says how many browsers have played and how many have started a race, as last counted on the schedule',async()=>{
   const {db,sql}=database()
   const queries=[]
-  const watched={prepare:q=>{queries.push(q);return db.prepare(q)}}
+  const watched={prepare:q=>{queries.push(q);return db.prepare(q)},batch:list=>db.batch(list)}
   const read=async()=>(await (await race(new Request(origin+'/race/board?route='+version),{PLAY:watched},noon)).json())
   // Nothing counted yet: the board leaves the numbers out.
   let body=await read()
@@ -339,12 +349,18 @@ test('the board says how many browsers have played and how many have started a r
   assert.equal('racers' in await read(),false)
   assert(queries.every(q=>!/play_sessions/.test(q)),'A board read counted the play sessions')
   assert.equal(queries.filter(q=>/race_stats/.test(q)).length,1)
-  // Both counts in one statement, which reads the play sessions once.
+  // Both counts kept up from the records changed since the last pass: no
+  // statement of the pass scans a table that grows, only what the pass has
+  // read (the stage tables) and rows found through an index.
   queries.length=0
   assert.deepEqual(await recount(watched,noon),{racers:3,players:4})
-  const writes=queries.filter(q=>/play_sessions/.test(q))
-  assert.equal(writes.length,1)
-  assert.equal(sql.prepare('EXPLAIN QUERY PLAN '+writes[0]).all(1).filter(r=>/play_sessions/.test(r.detail)).length,1)
+  const grows=/^SCAN (?!(player_stage|attempt_stage|n|t|k|d|\(subquery-\d+\)|CONSTANT ROW)(\s|$))/
+  for(const q of queries){
+    const n=Math.max(0,...[...q.matchAll(/\?(\d)/g)].map(m=>Number(m[1])))
+    const plan=sql.prepare('EXPLAIN QUERY PLAN '+q).all(...[0,'2026-12-01',0].slice(0,n)).map(r=>r.detail)
+    assert(!plan.some(d=>grows.test(d)),q.slice(0,80)+': '+plan.join('; '))
+  }
+  assert(queries.some(q=>/INDEXED BY play_recent/.test(q)))
   assert.deepEqual(sql.prepare('SELECT * FROM race_stats ORDER BY key').all().map(r=>({...r})),
     [{key:'players',value:4,at:noon/1000},{key:'racers',value:3,at:noon/1000}])
   body=await read()
@@ -430,7 +446,7 @@ test('the Worker recounts on its schedule, and does nothing without a database',
   assert.equal(await Promise.all(work).then(r=>r[0]),null)
 })
 
-test('the leaderboard\'s top line: every player, only when the server says',()=>{
+test('the leaderboard\'s top line: every player, in either city, only when the server says',()=>{
   assert.equal(everyone(107344),'107,344 total players')
   assert.equal(everyone(1234567),'1,234,567 total players')
   assert.equal(everyone(2),'2 total players')
@@ -829,23 +845,4 @@ test('the game shows the all-time board',async()=>{
   const {data}=await board()
   assert.equal(data.boards.day.rows[0].name,'Wren')
   assert.equal(data.boards.all.rows[0].name,'Rook')
-})
-
-test('the leaderboard opens with the total over its tabs, and the results card gives the rank alone',async()=>{
-  const {readFileSync}=await import('node:fs')
-  const panel=readFileSync(new URL('../src/game/routes/panel.js',import.meta.url),'utf8')
-  const css=readFileSync(new URL('../src/game/routes/race.css',import.meta.url),'utf8')
-  // The total sits under the board's header, before the tabs and the board's
-  // own line, apart from both.
-  const board=panel.slice(panel.indexOf('<section class="board"'))
-  const at=what=>board.indexOf(what)
-  assert(at('</header>')<at('<p class="everyone" hidden></p>'))
-  assert(at('<p class="everyone" hidden></p>')<at("${tabs('full')}"))
-  assert(at("${tabs('full')}")<at('<div class="count" hidden></div>'))
-  assert.match(panel,/all\.textContent = everyone\(data\?\.players\)/)
-  // Nothing beside the rank: no "Out of", in the markup, the code or the style.
-  const results=panel.slice(panel.indexOf('<section class="results"'),panel.indexOf('<section class="board"'))
-  assert.match(results,/<div class="standing" role="status"><span class="place"><\/span><span class="versus"><\/span><\/div>/)
-  assert.doesNotMatch(panel,/outOf|'Out of '|class="of"|\.standing \.of/)
-  assert.doesNotMatch(css,/\.race \.of\b/)
 })

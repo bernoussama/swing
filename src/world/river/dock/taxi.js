@@ -196,8 +196,8 @@ function walk(ctx,n) {
   ctx.solid(209.85,deck+.43,-162.97,.64,.81,.45,{tag:'pier',grip:false})
 }
 
-export function taxi(ctx,b,n) {
-  quay(ctx,b,n,184,220,-172,'04',berth)
+export function taxi(ctx,b,n,edge=quay) {
+  edge(ctx,b,n,184,220,-172,'04',berth)
   slip(ctx,b,n,209.73,-172)
   canopy(ctx,b,n)
   booth(ctx,b,n)

@@ -25,9 +25,13 @@ export function bridgeTraffic(ctx,path,start,west) {
   const westSlope=(startHeight-westHeight)/(start-west)
   const westWall=start-32.98, eastWall=landing-3.65
   const road=s=>s<start ? westHeight+westSlope*(s-west) : s>end ? exitGrade(s) : grade(s)
+  // The deck's direction on the map and the first tower's foot: the
+  // city's own diagonal, or wherever a map has put the crossing.
+  const home=!frame.moved, c=Math.cos(frame.yaw), n=Math.sin(frame.yaw)
+  const ox=frame.elements[12], oz=frame.elements[14]
   const b=new Batch().push(frame)
   for (const lane of [-12.71,-6.33,6.33,12.71]) {
-    const dir=Math.sign(lane), dx=diagonal*dir, dz=-dx
+    const dir=Math.sign(lane), dx=home ? diagonal*dir : -n*dir, dz=home ? -dx : -c*dir
     const speed=Math.abs(lane)<9?13.1:9.7
     for (let s=-460;s<landing-10;s+=10*(1+Math.round(8*random()**2))) {
       const r=random(), id=fleet.length
@@ -52,9 +56,14 @@ export function bridgeTraffic(ctx,path,start,west) {
       p.travel=t*f.speed
       let s=f.s+p.travel*dir
       s-=loop*Math.floor((s-west)/loop)
-      p.x=-70+(f.lane+s)*diagonal
+      if (home) {
+        p.x=-70+(f.lane+s)*diagonal
+        p.z=-182+(f.lane-s)*diagonal
+      } else {
+        p.x=ox+c*f.lane-n*s
+        p.z=oz-n*f.lane-c*s
+      }
       p.y=road(s)
-      p.z=-182+(f.lane-s)*diagonal
       p.rise=dir*(road(s+.5)-road(s-.5))
       // The centre refuge runs between the two lanes of each tunnel.
       // A roof rider can step off the vehicle before the closing wall.
@@ -101,13 +110,17 @@ export function bridgeTraffic(ctx,path,start,west) {
   const cutoff={value:0}
   const delta=landing-end, slope=-.000082*(end-span/2)
   const bend=(grade(end)+delta*slope-exitGrade(landing))/(delta*delta)
+  const f=v=>v.toFixed(6)
+  const along=home ? '.70710678,-.70710678' : f(-n)+','+f(-c)
+  const across=home ? 'vec2(.70710678)' : 'vec2('+f(c)+','+f(-n)+')'
+  const foot=home ? ['70.,182.','-70.,-182.'] : [f(-ox)+','+f(-oz),f(ox)+','+f(oz)]
   b.pop().build(ctx,{
     name:'East River · distant traffic',dynamic:true,aerial:landmarkAir,
     uniforms:{bridgeRange:cutoff},bendDecl:'uniform float bridgeRange;',
     bend:`
-      vec2 direction=vec2(.70710678,-.70710678);
-      vec2 local=wp.xz+vec2(70.,182.);
-      float lane=dot(local,vec2(.70710678));
+      vec2 direction=vec2(${along});
+      vec2 local=wp.xz+vec2(${foot[0]});
+      float lane=dot(local,${across});
       float center=sign(lane)*(abs(lane)<9.?6.33:12.71);
       float t=dot(local,direction);
       float turn=floor(.1*t+.5)*10.;
@@ -116,7 +129,7 @@ export function bridgeTraffic(ctx,path,start,west) {
       float y=13.-.000041*d*d;
       if(s<${start.toFixed(1)}) y=${westHeight}+${westSlope}*(s-(${west.toFixed(1)}));
       if(s>${end}) y=${grade(end)}+exitDistance*(${slope}-${bend}*exitDistance);
-      vec2 co=vec2(-70.,-182.)+vec2(.70710678)*center+direction*s;
+      vec2 co=vec2(${foot[1]})+${across}*center+direction*s;
       vec3 pivot=vec3(co.x,y+1.,co.y);
       if(distance(cameraPosition,pivot)<bridgeRange) wp=pivot;
       else {wp.xz+=direction*(s-turn);wp.y+=y;}

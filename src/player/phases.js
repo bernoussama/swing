@@ -7,7 +7,7 @@
 // one is a row in this table and a pose to draw it.
 //
 //   move     drawn as  by                        the motor also sets
-//   zip      swing     acrobat zip(), the burst  anchor (far end of the line), hand
+//   zip      air       acrobat dash()            anchor (where the burst ends, unseen), hand
 //   point    swing     acrobat zip(), arriving   anchor (the perch), hand
 //   corner   swing     acrobat swing(), banked   anchor (the corner), hand, tension
 //   launch   jump      acrobat spring()          velocity
@@ -19,7 +19,7 @@ const onFoot = a => a.mode==='ground' || a.mode==='land'
 const aloft = a => a.mode==='air' || a.mode==='jump' || a.mode==='swing'
 const onLine = a => !!a.anchor && aloft(a)
 export const moves = {
-  zip:    {as:'swing', when:onLine},
+  zip:    {as:'air', when:onLine},
   point:  {as:'swing', when:onLine},
   corner: {as:'swing', when:onLine},
   launch: {when:a=>a.mode==='jump' || a.mode==='air'},

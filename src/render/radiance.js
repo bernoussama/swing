@@ -31,7 +31,7 @@ export function radiance(ctx){
   map.magFilter=map.minFilter=LinearFilter
   map.needsUpdate=true
   ctx.u.boroughLight={value:map}
-  const X=axis(w,304,12),Z=axis(h,384,84)
+  let X=axis(w,304,12),Z=axis(h,384,84)
   const Y=Float32Array.from({length:d},(_,i)=>17*Math.expm1((i+.5)*29/(8.25*d))-27)
   const sq=x=>x*x
   ctx.glow=(x,y,z,r,color,power=1)=>{
@@ -56,5 +56,13 @@ export function radiance(ctx){
         pixels[i+2]=Math.min(255,pixels[i+2]+Math.round(c*intensity))
       }
     }
+  }
+  // A world larger than the volume can move it: the volume is emptied and
+  // centred on (x, z), and the caller throws its glow again and sends it.
+  // The world gives the atmosphere pass the centre (ctx.lightOrigin).
+  ctx.glowCentre=(x,z)=>{
+    X=axis(w,304,x)
+    Z=axis(h,384,z)
+    map.image.data?.fill(0)
   }
 }

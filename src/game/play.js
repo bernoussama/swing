@@ -1,9 +1,11 @@
 import {makePlayer} from '../player/index.js'
+import {away} from '../player/cut.js'
 import {onSigns} from '../player/signs.js'
 import {createMotor} from './motor.js'
 import {createLens} from './camera.js'
 import {createFiber} from './fiber.js'
 import {createRoutes} from './routes.js'
+import {ends} from './dances.js'
 import {canyon} from '../render/canyon.js'
 
 export const beat=1/60
@@ -13,9 +15,47 @@ export function play(ctx,asset,first){
   const {scene,u,camera}=ctx
   // Each person is built once, when first chosen, and kept for a change back.
   const cast=new Map()
-  const build=(id,model,look)=>{
-    if(!cast.has(id))cast.set(id,makePlayer(model,u,look))
+  const build=(id,model,look,sewn=null)=>{
+    if(!cast.has(id))cast.set(id,makePlayer(model,u,look,sewn))
     return cast.get(id)
+  }
+  // The same, with the costly cutting done in a worker first (player/cut.js):
+  // for others in the city, made while the game plays. Anyone chosen in the
+  // meantime is built at once, as before, and kept.
+  const others=new Set()
+  const later=async(id,model,look)=>{
+    if(!cast.has(id)){
+      const sewn=await away(model||asset,id)
+      if(!cast.has(id))others.add(id)
+      return build(id,model||asset,look,sewn)
+    }
+    return cast.get(id)
+  }
+  // Those built only for the others, let go when they are gone: out of the
+  // GPU, and out of memory too but for Rook, whose model is the city's
+  // own and cannot be cut again. Says who was let go, to be fetched again
+  // if they are chosen.
+  const textures=material=>new Set(Object.values(material?.uniforms??{}).map(u=>u?.value).filter(v=>v?.isTexture))
+  function uncast(){
+    const gone=[]
+    for(const id of others){
+      const made=cast.get(id)
+      if(!made||made===actor)continue
+      const body=made.root.getObjectByProperty('isSkinnedMesh',true)
+      body?.geometry.dispose()
+      if(id==='rook')continue
+      others.delete(id)
+      // Its paint, cloth and bones are its own; a texture the player is
+      // drawn with too is left.
+      const kept=textures(actor.root.getObjectByProperty('isSkinnedMesh',true)?.material)
+      for(const texture of textures(body?.material))if(!kept.has(texture))texture.dispose()
+      body?.skeleton.dispose()
+      body?.customDepthMaterial?.dispose()
+      body?.material.dispose()
+      cast.delete(id)
+      gone.push(id)
+    }
+    return gone
   }
   let playing=first?.id||'rook'
   let actor=build(playing,first?.asset||asset,first?.look)
@@ -25,8 +65,10 @@ export function play(ctx,asset,first){
   ctx.action=motor.action
   const lens=createLens(camera,motor,ctx)
   const fiber=createFiber(ctx)
-  const routes=createRoutes(ctx)
-  const shade=canyon(ctx.shapes)
+  // The city's race, or a course a player made in its place (course below).
+  const own=createRoutes(ctx)
+  let routes=own
+  const shade=canyon(ctx.towers??ctx.shapes,ctx.canyon)
   const standoff=onSigns(ctx)
   const state={paused:false,paint:true,night:false,summit:false}
   let frame=0,t=0,twilight=0,origin=0
@@ -43,6 +85,9 @@ export function play(ctx,asset,first){
     u.dusk.value=phase
     u.night.value=phase+(1-phase)*key
     actor.root.rotation.y=motor.yaw
+    // The solids the drawn figure may not enter, as the motor sees them now.
+    motor.limits.gather(p)
+    actor.limits=motor.limits
     actor.update(t,first?0:beat,motor.runSpeed,first,motor.action)
     if(!first&&Math.abs(p.y)<3.1&&actor.feet.contact)
       ctx.footfall?.(actor.feet,Math.min(1.,.3+motor.runSpeed*.113),t)
@@ -69,13 +114,23 @@ export function play(ctx,asset,first){
     t=origin+(++frame)*beat
     lens.look(look)
     if(look?.locked)input.locked=true
+    // Dancing: any move, jump or swing ends it; the glide moves her back.
+    if(actor.dancing){
+      if(ends(input))actor.toggleDance()
+      else {
+        // On the spot while a race waits or runs: no dance moves her there.
+        if(routes.state==='idle')input.glide=actor.travel
+        // After each spin she faces the way she came: the next glide goes back.
+        motor.yaw+=actor.flipDance()
+      }
+    }
     motor.step(t,beat,input,lens.yaw,lens.pitch)
     // A thrown corner swing asks the view to come round with it.
     if(motor.action.swivel)lens.look({dx:motor.action.swivel,locked:look?.locked})
     // Climbing the face of an awning can carry the body well away
     // from the wall. The view and the rig must share that displacement.
     actor.root.position.copy(motor.position).add(standoff(motor.position,motor.action,beat))
-    lens.update(beat,input,actor.root.position,routes.target,routes.onward)
+    lens.update(beat,input,actor.root.position,routes.target)
     routes.step(t,beat,motor,input)
     twilight+=Math.min(beat,Math.max(-beat,+state.night-twilight))
     animate()
@@ -90,7 +145,7 @@ export function play(ctx,asset,first){
       corners:(motor.action.cornerLeft?1:0)|(motor.action.cornerRight?2:0),
       water:motor.action.water,splash:motor.action.splash,
       immersion:motor.action.immersion,splashAge:motor.action.splashAge,stroke:actor.feet.stroke??0,
-      crossing:ctx.crossing===true,borough:ctx.borough===true,
+      crossing:ctx.crossing===true,borough:ctx.borough===true,placed:ctx.placedSounds!==false,
       mark:routes.mark}
   }
 
@@ -105,8 +160,8 @@ export function play(ctx,asset,first){
   function summit(){
     // Look out toward the river, down at the first sphere. Keep Rook
     // aligned with forward input.
-    const yaw=0
-    reset({position:[94,460,294],heading:Math.PI+yaw,start:t,
+    const yaw=ctx.summit?.yaw??0
+    reset({position:ctx.summit?.position??[94,460,294],heading:Math.PI+yaw,start:t,
       view:{yaw,pitch:.85,zoom:6.10}})
     state.summit=true
   }
@@ -116,6 +171,8 @@ export function play(ctx,asset,first){
   function swap(id,model,look){
     const next=build(id,model||asset,look)
     if(next===actor)return next
+    // The one who leaves stops dancing, so they do not resume on return.
+    if(actor.dancing)actor.toggleDance()
     next.root.position.copy(actor.root.position)
     next.root.rotation.copy(actor.root.rotation)
     next.wear(actor.outfit)
@@ -129,7 +186,18 @@ export function play(ctx,asset,first){
     return next
   }
 
+  // Race a course a player made (courses/) in place of the city's, or with
+  // none the city's again. `race` and what the game reports stay the city's.
+  function course(other){
+    if((other||own)===routes)return
+    routes.draw(camera,{hide:true})
+    routes=other||own
+  }
+
   reset()
-  return {lens,get actor(){return actor},get playing(){return playing},swap,motor,step,render,reset,summit,state,listen,race:routes,web:fiber.dye,
-    get t(){return t},get challengeOn(){return routes.active},get finished(){return routes.finished}}
+  // A person built as the player is, without playing them: for others
+  // drawn as the game's own character. The same one when they do play.
+  const castOf=(id,model,look)=>build(id,model||asset,look)
+  return {lens,get actor(){return actor},get playing(){return playing},swap,cast:castOf,castLater:later,uncast,motor,step,render,reset,summit,state,listen,race:own,web:fiber.dye,
+    course,get routes(){return routes},get t(){return t},get challengeOn(){return own.active},get finished(){return own.finished}}
 }

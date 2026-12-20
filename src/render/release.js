@@ -1,5 +1,9 @@
 import { StaticDrawUsage } from 'three'
 import { ensureBounds } from './bounds.js'
+import { isKept } from './keep.js'
+import { bufferOf, pad } from './pad.js'
+import { sent } from './free.js'
+import { trim } from './budget.js'
 
 // These byte fields are painted once. Traffic, skeletons and pedestrians
 // keep their pose textures on the CPU and update them during play.
@@ -12,16 +16,24 @@ function afterUpload(texture) {
     if (texture.image !== image || texture.version !== version || !texture.source.dataReady ||
         texture.userData.dynamic || image.isConnected) return
     if (image.close) image.close()
-    else if (texture.isCanvasTexture) image.width = image.height = 1
+    else if (texture.isCanvasTexture || image.getContext) image.width = image.height = 1
+    // A decoded picture cannot be emptied in place: leave its size where
+    // the element was, so nothing holds the element.
+    else if (image.tagName === 'IMG') texture.source.data = {width: image.width, height: image.height}
     else image.data = null
   }
 }
 
+// A padded copy was made here (staticBatch) and nothing else holds it:
+// its bytes go back at once (render/free.js). Any other array may be read
+// by whoever made it, and is the collector's.
 function discardArray() {
-  if (this.version === 0 && this.usage === StaticDrawUsage) this.array = null
+  if (this.version !== 0 || this.usage !== StaticDrawUsage || isKept(this)) return
+  if (this.isInterleavedBuffer) sent.call(this)
+  else this.array = null
 }
 
-function staticBatch(mesh, shared) {
+function staticBatch(mesh, shared, pads) {
   if (!mesh.isMesh || mesh.isSkinnedMesh || mesh.isInstancedMesh || mesh.userData.dynamic ||
       mesh.customDepthMaterial || mesh.customDistanceMaterial || Array.isArray(mesh.material) ||
       mesh.material?.defines?.IN_MOTION) return
@@ -40,20 +52,28 @@ function staticBatch(mesh, shared) {
   }
   if (uv) attributes.push(uv)
   if (attributes.some(a => a.usage !== StaticDrawUsage || a.version || a.isInterleavedBufferAttribute ||
-      a.isInstancedBufferAttribute || shared.has(a) || Object.hasOwn(a, 'onUploadCallback'))) return
+      a.isInstancedBufferAttribute || shared.has(a) || Object.hasOwn(a, 'onUploadCallback') || isKept(a))) return
   // The renderer may request the sort centre after it has uploaded a mesh.
   ensureBounds(g)
-  for (const a of attributes) a.onUpload(discardArray)
+  if (pads) {
+    const done = new Map()
+    pad(g, done, attributes)
+    attributes = attributes.map(a => done.get(a))
+  }
+  for (const a of attributes) bufferOf(a).onUpload(discardArray)
   return true
 }
 
 // Register before the shadow bake, then separately for the new actor root.
 // Each source stays alive until its own first upload, including hidden LODs.
-// Editable atlases and meshes must set userData.dynamic or use DynamicDrawUsage.
+// Editable atlases and meshes must set userData.dynamic or use DynamicDrawUsage,
+// or keep their buffers (render/keep.js).
 // The scene has one renderer. Context loss requires rebuilding it on reload.
 // Returns the meshes whose vertex sources are now dropped on upload. With
-// textures: false, atlases wait for a later call.
-export function release(ctx, root = ctx.scene, {textures = true} = {}) {
+// textures: false, atlases wait for a later call; with meshes: false, only
+// the atlases are let go. Each is first cut to its share (render/budget.js).
+export function release(ctx, root = ctx.scene, {textures = true, meshes: vertices = true} = {}) {
+  if (textures) trim(ctx, root)
   const images = new Map(), meshes = [], seen = new Set(), shared = new Set()
   function register(texture, key) {
     if (!texture?.isTexture || texture.isRenderTargetTexture || texture.isDepthTexture) return
@@ -64,8 +84,11 @@ export function release(ctx, root = ctx.scene, {textures = true} = {}) {
       images.set(image, null)
       return
     }
-    const atlas = (texture.isCanvasTexture && !image.isConnected) ||
+    // A sheet cut to its share is a canvas of the page's own, whatever it was.
+    const atlas = ((texture.isCanvasTexture || ctx.sheets?.own.has(image)) && !image.isConnected) ||
       (typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap) ||
+      // Where the model's loader decodes through an image element.
+      (image.tagName === 'IMG' && !image.isConnected) ||
       (plates.has(key) && image.data instanceof Uint8Array)
     images.set(image, atlas && !texture.onUpdate && !texture.userData.dynamic ? texture : null)
   }
@@ -84,5 +107,5 @@ export function release(ctx, root = ctx.scene, {textures = true} = {}) {
     }
   })
   for (const texture of images.values()) if (texture) afterUpload(texture)
-  return meshes.filter(mesh => staticBatch(mesh, shared))
+  return vertices ? meshes.filter(mesh => staticBatch(mesh, shared, ctx.pads)) : []
 }

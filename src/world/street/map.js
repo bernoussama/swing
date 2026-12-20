@@ -153,6 +153,31 @@ const stacks = new Set(['0/1/S','-3/3/E','3/5/E','-7/1/W','-9/7/S',
 const repairs = new Set(['1/0/E','-2/4/S','-8/5/N','5/3/S','-7/10/E',
   '-4/14/S','10/8/S','7/15/N'])
 
+// The lamps along a pavement's edge, metres from its middle: two to a
+// block face, nudged for a shelter, a cafe's tables or a station's
+// stairs; a longer face (another map's) carries one about every 26 m.
+export function lampOffsets(length,{shelter=false,cafe=false,station=false}={}) {
+  if(length<64) return shelter ? [-13, 4] : cafe ? [-13,19] : station ? [-18,18] : [-13,13]
+  const n=Math.round(length/26), step=length/n
+  return Array.from({length:n},(_,i)=>(i-(n-1)/2)*step)
+}
+
+// A face's tree pits, metres from its middle, for another map's faces of
+// any length: today's planted rows (plantedRow), one picked a stretch of
+// 56 m by seed, and none on a face given to a shelter or a cafe. density:
+// the share of stretches planted.
+export function treeOffsets(length,seed,{shelter=false,cafe=false,density=.165}={}) {
+  if(shelter || cafe || length<14) return []
+  const n=Math.max(1,Math.round(length/56)), step=length/n, out=[]
+  for(let i=0;i<n;i++) {
+    const v=Math.imul(Math.imul(seed+977*i,0x9e3779b9)>>>7,0x21f0aaad)>>>0
+    if(v/4294967296 > density) continue
+    const mid=(i-(n-1)/2)*step, scale=Math.min(1,step/56)
+    for(const t of rows[(v>>>9)%rows.length]) out.push(mid+t*scale)
+  }
+  return out
+}
+
 export function sidewalks(borough=false) {
   const edges = []
   const {crossings}=grid(borough)
@@ -176,7 +201,7 @@ export function sidewalks(borough=false) {
       edges.push({
         k,j,x,z,yaw,length,face:name,dist,shelter,cafe,works,bike,station,
         outer:zone>0,borough:zone===2,trees,
-        lamps: shelter ? [-13, 4] : cafe ? [-13,19] : station ? [-18,18] : [-13,13]
+        lamps: lampOffsets(length,{shelter,cafe,station})
       })
     }
     face('N', cx, north, Math.PI, 56)

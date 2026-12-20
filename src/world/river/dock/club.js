@@ -10,7 +10,7 @@ const teak={kind:'wood',color:0xb27a56}, boards={kind:'wood',color:0x906c5d}
 const pane={kind:'glass',color:0x457990}
 const level=-20.91
 
-function yacht(ctx,b,n,x,z,size,yard,color) {
+export function yacht(ctx,b,n,x,z,size,yard,color) {
   const {solid}=frame(ctx,x,z,0,'pier')
   b.push(x,level,z)
   n.push(x,level,z)
@@ -193,8 +193,8 @@ function promenade(ctx,b,n) {
   }
 }
 
-export function club(ctx,b,n) {
-  quay(ctx,b,n,746,774,-203,'01',boards)
+export function club(ctx,b,n,edge=quay) {
+  edge(ctx,b,n,746,774,-203,'01',boards)
   slip(ctx,b,n,755.64,-203)
   clubhouse(ctx,b,n)
   promenade(ctx,b,n)

@@ -4,6 +4,7 @@ import { flat, oval, arc, bed } from '../../borough/parks/site.js'
 import { bench, lamp, bin, picnic } from '../../borough/parks/furniture.js'
 import { west, north, deck, tau, walks, shore, fountain, lake, meadow, wheel, lookout, bandstand,
   boathouse, span, open } from './plan.js'
+import { bed as floor } from './basin.js'
 
 const stone = color => ({kind:'stone',color}), iron = color => ({kind:'iron',color})
 const wood = color => ({kind:'wood',color}), zinc = color => ({kind:'zinc',color})
@@ -11,6 +12,8 @@ const warm = {kind:'light',color:0xffbf76,glow:-1.8}, lit = {kind:'light',color:
 const ruby = {kind:'light',color:0xff503c,glow:1.86}
 const pool = {kind:'glass',color:0x5c9aa0,glow:.1}, spray = {kind:'glass',color:0xcfe9e0,glow:.2}
 const low = {tag:'park',grip:false,roof:false}
+// What a swimmer can pull up onto.
+const float = {...low,tag:'pier'}
 const candy = [0xe8553f,0xf2a03c,0x4f9a94,0xf4d35e,0xb48ae0,0x5b8fd0]
 
 // The big wheel. The frame and its landing are part of the terrace, the
@@ -166,7 +169,7 @@ function footbridge(park) {
   }
   const towers = [.27,.73]
   for (const t of towers) for (const e of [-1,1]) {
-    s.solid(x+e*2,7,a+length*t,.5,14.4,.5,0,{r:.25})
+    s.solid(x+e*2,(14.2+floor)*.5,a+length*t,.5,14.2-floor,.5,0,{r:.25})
   }
   s.view(Infinity,b => {
     for (let i = 0; i < parts; i++) {
@@ -215,13 +218,19 @@ function rowboat(b, x, z, yaw, color) {
   b.pop()
 }
 
+// A hull sits on the bed for the one who bumps into it.
+const hull = (s, x, z, yaw) => s.solid(x+.4*Math.cos(yaw),(.56+floor)*.5,z-.4*Math.sin(yaw),3,.56-floor,1.15,yaw,float)
+
 function boats(park) {
   const {x,z} = boathouse
   const s = park.at(x,z,'boats')
   const board = wood(0x9b4a3c), trim = wood(0xe8d3b0), roof = zinc(0x3f7c80)
   s.solid(x+3,2.6,z,12,5.2,8,0)
   s.solid(x-5.5,.3,z,5,.6,10,0,low)
-  s.solid(x-14,.3,z,12,.5,2,0,low)
+  s.solid(x-14,(.55+floor)*.5,z,12,.55-floor,2,0,float)
+  hull(s,x-12,z+2.1,.1)
+  hull(s,x-16,z+2.2,-.08)
+  hull(s,x-14,z-2.1,3.2)
   s.view(Infinity,b => {
     b.box(x+3,.3,z,12.6,.6,8.6,stone(0x8c7a78))
     b.box(x+3,2.6,z,12,4,8,board)
@@ -254,6 +263,9 @@ function boats(park) {
     b.quad([x+3-1,.6,z+4.02],[x+3+1,.6,z+4.02],[x+3+1,3.1,z+4.02],[x+3-1,3.1,z+4.02],wood(0x6a3f33))
   })
   const drift = park.at(lake.x-10,lake.z,'afloat')
+  hull(drift,lake.x-6,lake.z+9,.7)
+  hull(drift,lake.x+16,lake.z-12,2.4)
+  hull(drift,lake.x-30,lake.z-4,-1.1)
   drift.view(240,b => {
     rowboat(b,lake.x-6,lake.z+9,.7,0xb48ae0)
     rowboat(b,lake.x+16,lake.z-12,2.4,0xf2a03c)
@@ -265,7 +277,7 @@ function boats(park) {
 }
 
 // An octagonal bandstand with a copper ogee roof.
-function stand(park) {
+export function stand(park) {
   const {x,z,r} = bandstand
   const s = park.at(x,z,'band')
   const base = stone(0xb39a88), copper = zinc(0x4c8a80), post = iron(0xe9dcc6)

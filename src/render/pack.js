@@ -2,13 +2,16 @@ import { BufferAttribute, DataUtils, Float16BufferAttribute, StaticDrawUsage } f
 
 // Restrict packing to the unmodified world shader and the original Batch layout.
 // Custom vertex shaders can use UVs even without a map, or encode IDs in surface.
-function eligible(mesh, standard) {
+// loose: the world's vertex shader with a fragment shader of its own (its
+// own finish or air), which reads the same colour and surface.
+function eligible(mesh, standard, loose) {
   if (!mesh.isMesh || mesh.isSkinnedMesh || mesh.userData.dynamic ||
       mesh.customDepthMaterial || mesh.customDistanceMaterial) return false
   const m = mesh.material
   if (!m?.isShaderMaterial || !m.vertexColors || m.defines.IN_MOTION ||
-      m.vertexShader !== standard.vertexShader || m.fragmentShader !== standard.fragmentShader ||
-      m.onBeforeCompile !== standard.onBeforeCompile) return false
+      m.vertexShader !== standard.vertexShader) return false
+  if (!loose && (m.fragmentShader !== standard.fragmentShader ||
+      m.onBeforeCompile !== standard.onBeforeCompile)) return false
   const g = mesh.geometry
   if (!g.index || Object.keys(g.morphAttributes).length) return false
   const {position, normal, color, surface, uv} = g.attributes
@@ -50,16 +53,21 @@ function packSurface(g, values) {
 
 // After every district has finished merging and before the first shadow upload.
 // Visibility culling can still rewrite the separate index buffer each frame.
-export function pack(ctx) {
+// loose: also meshes with a fragment shader of their own; their UVs stay, as
+// their own finish may read them.
+// meshes: only these, which have joined the scene since (default: all of it).
+export function pack(ctx, {loose = false, meshes = null} = {}) {
   const unique = new Map()
-  ctx.scene.traverse(o => {
+  const see = o => {
     if (o.geometry) unique.set(o.geometry, unique.has(o.geometry) ? null : o)
-  })
+  }
+  if (meshes) meshes.forEach(see)
+  else ctx.scene.traverse(see)
   const standard = ctx.material()
   for (const [g, mesh] of unique) {
-    if (!mesh || !eligible(mesh, standard)) continue
+    if (!mesh || !eligible(mesh, standard, loose)) continue
     const m = mesh.material
-    if (!('CARD' in m.defines) && !m.userData.cutoutMap && !m.uniforms.card?.value && !m.map) g.deleteAttribute('uv')
+    if (!loose && !('CARD' in m.defines) && !m.userData.cutoutMap && !m.uniforms.card?.value && !m.map) g.deleteAttribute('uv')
     packColor(g, g.attributes.color.array)
     packSurface(g, g.attributes.surface.array)
   }

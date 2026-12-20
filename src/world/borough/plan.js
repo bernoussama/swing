@@ -79,7 +79,9 @@ function profile(p, points, x, z, w, d, top, type, color, o, poly, arcs) {
     const width = Math.sqrt(dx*dx + dz*dz)
     const nx = -dz/width, nz = dx/width
     const fx = (x0+x1)*.5, fz = (z0+z1)*.5
-    const street = ground && (fx+nx*8<0 || fx+nx*8>p.width || fz+nz*8<0 || fz+nz*8>p.depth)
+    // A block that is not a rectangle names its street faces (o.street).
+    const street = ground && (o.street ? !!o.street({x:fx,z:fz,nx,nz,width,index:i}) :
+      fx+nx*8<0 || fx+nx*8>p.width || fz+nz*8<0 || fz+nz*8>p.depth)
     faces.push({m,x:fx,z:fz,nx,nz,yaw:Math.atan2(nx,nz),base,top,width,
       seed:(seed + 33331 + i*42673)>>>0,street,hidden:false,arcWidth:0,arcOffset:0,openings:null})
   }

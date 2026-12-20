@@ -1,10 +1,13 @@
 import { overlay } from './input/overlay.js'
 import { pointers } from './input/pointers.js'
 import { gamepad } from './input/gamepad.js'
+import { switches, arrows } from './dances.js'
+import { MAP_KEY } from './routes/plot.js'
 
 const shortcuts = {
   KeyP:'togglePause', Escape:'togglePause', Slash:'togglePause',
-  KeyR:'reset', KeyV:'reset', KeyF:'face', KeyT:'face', KeyH:'hide'
+  KeyR:'reset', KeyV:'reset', KeyF:'face', KeyT:'face', KeyH:'hide', KeyM:'toggleMusic', KeyU:'openRadio', KeyG:'dance',
+  [MAP_KEY]:'map'
 }
 const actions = {
   KeyE:'grip', Space:'jump', KeyQ:'dive', ControlLeft:'dive', ControlRight:'dive'
@@ -43,14 +46,16 @@ export function controls(canvas, config) {
   function on(target, type, fn, options) {
     target.addEventListener(type, fn, { signal:abort.signal, ...options })
   }
-  // `assist` and `haptics` are a touch screen's two settings: the view that
-  // looks after itself, and the pulse under a pressed button.
-  const state = { paused:false, sound:false, night:false, hide:false, boundary:false, summit:false,
-    board:false, quality:'auto', assist:false, haptics:false }
+  // `assist` is the view that follows by itself, `haptics` the pulse
+  // under a pressed button, and `multiplayer` others in the city.
+  const state = { paused:false, sound:false, music:false, night:false, hide:false, boundary:false, summit:false,
+    board:false, quality:'auto', assist:false, haptics:false, multiplayer:false }
   // The saved settings, so the first frame does not announce them.
   state.sound = !!config.sound?.on
+  state.music = !!config.sound?.music
   state.assist = !!config.assist?.on
   state.haptics = !!config.haptics?.on
+  state.multiplayer = !!config.multiplayer?.on
   const keys = new Set()
   const jump = button(), grip = button(), dive = button()
   let gripWins = false
@@ -100,6 +105,8 @@ export function controls(canvas, config) {
     if (e.repeat || code === 'Escape' && pointer.justExited) return
     if (command !== 'hide') ui.activity('keys')
     if (command) return invoke(command)
+    // While a dance plays, Left and Right switch it and leave the view alone.
+    if (config.dancing && switches[code]) return invoke(switches[code])
     if (actions[code]) held[actions[code]].set(code, true)
     else keys.add(code)
   }
@@ -169,10 +176,13 @@ export function controls(canvas, config) {
   // once, independent of how many fixed steps fall in a single frame.
   function look(dt=1/60) {
     const delta = pointer.look(dt)
-    delta.dx += ((keys.has('ArrowLeft') - keys.has('ArrowRight')) * 2.35 + pad.dx) * dt
-    delta.dy += ((keys.has('ArrowDown') - keys.has('ArrowUp')) * 1.38 + pad.dy) * dt
+    const turn = arrows(keys, !!config.dancing)
+    delta.dx += (turn.x * 2.35 + pad.dx) * dt
+    delta.dy += (turn.y * 1.38 + pad.dy) * dt
     delta.zoom += pad.zoom*dt
-    return delta
+    // The Controls page's camera settings: the vertical look the other way
+    // round, and a speed for every look (input/sense.js).
+    return config.sense ? config.sense.apply(delta) : delta
   }
 
   function dispose() {
@@ -183,6 +193,6 @@ export function controls(canvas, config) {
     ui.dispose()
   }
 
-  return { read, look, reset, sync, menu:ui, rumble:pad.rumble, feel:pad.feel,
+  return { read, look, reset, sync, menu:ui, say:ui.say, rumble:pad.rumble, feel:pad.feel,
     get device(){return ui.device}, get hide() { return state.hide }, dispose }
 }

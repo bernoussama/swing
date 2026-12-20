@@ -1,6 +1,8 @@
 // Leaderboard names: what a player may type and what the board will accept.
 // The game uses it to tidy the name field and the Worker runs the same checks
-// again on every name it stores. The refused words are in words.js.
+// again on every name it stores. The refused words are in words.js. The
+// names of the courses players publish (courses/) go through the same
+// checks, with room for more letters: `most`, where it is given.
 import { anywhere, spared, whole } from './words.js'
 
 export const shortest = 3, longest = 12
@@ -9,7 +11,7 @@ export const shortest = 3, longest = 12
 // letters and full-width forms to their ASCII ones. Anything else is dropped
 // while typing and refused by the server.
 const fold = raw => String(raw ?? '').normalize('NFKD').replace(/\p{M}+/gu,'').replace(/\s+/g,' ')
-export const tidy = raw => fold(raw).replace(/[^A-Za-z0-9 _-]+/g,'').replace(/^ /,'').slice(0,longest)
+export const tidy = (raw,most = longest) => fold(raw).replace(/[^A-Za-z0-9 _-]+/g,'').replace(/^ /,'').slice(0,most)
 
 // A stretched letter still spells the word: every letter may repeat.
 const stretch = word => word.replace(/(.)(?=(.?))/g,(m,c,next)=>c === next ? c : c+'+')
@@ -52,13 +54,13 @@ function foul(raw) {
 // name that passes every other check comes back as {name, reserved: true}:
 // only the server knows who may use one, so the game sends it and the
 // Worker refuses it unless the player is listed for that name.
-export function check(raw) {
+export function check(raw,most = longest) {
   const name = fold(raw).trim()
   // Refused words first, so f.u.c.k is told the same as the plain word.
   if (foul(name)) return {error:'blocked'}
   if (/[^A-Za-z0-9 _-]/.test(name)) return {error:'letters'}
   if (name.length < shortest) return {error:'short'}
-  if (name.length > longest) return {error:'long'}
+  if (name.length > most) return {error:'long'}
   if ((name.match(/[A-Za-z0-9]/g) || []).length < 2) return {error:'letters'}
   const lower = name.toLowerCase(), joined = squash(lower)
   if (links.test(joined) || linkEnd.test(lower)) return {error:'link'}

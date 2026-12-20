@@ -7,10 +7,16 @@ uniform float nearZ,farZ;
 uniform float night;
 uniform sampler2D streetLight;
 uniform highp sampler3D boroughLight;
+#ifdef MOVING_LIGHT
+uniform vec2 lightOrigin;
+#endif
+#ifdef OWN_PLAN
+uniform vec2 planCentre,planScale;
+#endif
 layout(location=1) out vec4 lamp;
 /* shadows */
 vec3 bounce(vec3 p){
-  vec2 a=p.xz-vec2(12.,84.);
+  vec2 a=p.xz-LIGHT_ORIGIN;
   vec2 pos=.5+(.1*a+.2125*clamp(a,-224.,224.))/vec2(304.,384.);
   float y=log(1.+max(0.,p.y+27.)/17.)*(8.25/29.);
   return texture(boroughLight,vec3(pos,y)).rgb;
@@ -53,7 +59,7 @@ vec3 uplight(vec3 origin,vec3 v,float distanceM,float jitter){
     vec3 p=o+v*r;
     float height=max(0.,p.y-17.);
     float fog=1./(1.+height*height*.000083);
-    vec3 lum=texture2D(streetLight,.5+p.xz*(1./5600.)).rgb;
+    vec3 lum=texture2D(streetLight,PLAN(p.xz)).rgb;
     light+=lum*fog/(1.+.002*r);
   }
   return light*stepM*.00157*night*smoothstep(19.,100.,distanceM);

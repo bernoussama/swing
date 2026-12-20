@@ -2,10 +2,11 @@ import { BufferAttribute, BufferGeometry, DoubleSide, DynamicDrawUsage, Mesh, Sh
 import { rng } from '../batch.js'
 
 const { min, sin, cos, PI } = Math
-const surface = -22.2
+const river = -22.2
 
 const vertexShader = /*glsl*/`
 uniform vec3 eyes, sun;
+uniform float level;
 uniform float lit, night;
 attribute vec4 brush;
 varying vec4 stroke;
@@ -15,7 +16,7 @@ void main(){
   vec3 p = (viewMatrix * vec4(position,1.)).xyz;
   vec3 face = (viewMatrix * vec4(eyes,1.)).xyz;
   float gap = length(face.xy*p.z - p.xy*face.z) / max(.08,-p.z);
-  float veil = smoothstep(-.08,.14,p.z-face.z) * smoothstep(-22.31,-22.1,eyes.y);
+  float veil = smoothstep(-.08,.14,p.z-face.z) * smoothstep(-.11,.1,eyes.y-level);
   stroke = brush;
   tear = 0.;
   if (brush.y<1.5) {
@@ -93,7 +94,7 @@ export function spray(ctx) {
   const eyes = new Vector3()
   const {sun,night,lit,paint} = ctx.u
   const material = new ShaderMaterial({
-    vertexShader,fragmentShader,uniforms:{eyes:{value:eyes},sun,night,lit,paint},
+    vertexShader,fragmentShader,uniforms:{eyes:{value:eyes},level:{value:river},sun,night,lit,paint},
     transparent:true,depthWrite:false,side:DoubleSide,forceSinglePass:true
   })
   // At most eighteen entry sheets and eight launch sheets overlap. Each
@@ -117,7 +118,7 @@ export function spray(ctx) {
   mesh.renderOrder=8
   ctx.scene.add(mesh)
 
-  let count=0, size=0
+  let count=0, size=0, surface=river
   function dot(x,y,z,u,v,ink,ageOrOpacity) {
     position.setXYZ(count,x,surface+y,z)
     brush.setXYZW(count++,u,v,ink,ageOrOpacity)
@@ -149,7 +150,8 @@ export function spray(ctx) {
     quad(head,head+1,head+2,head+3)
   }
 
-  function burst(camera,p,v,age,impact,skim,launch) {
+  function burst(camera,p,v,age,impact,skim,launch,level=river) {
+    surface=level
     const wave=min(1,impact/26)
     const flow=min(1,Math.hypot(v.x,v.z)/28)
     const power=launch ? .34+.1*flow : skim ? .25+.35*flow :
@@ -244,7 +246,7 @@ export function spray(ctx) {
   // Entry is an absolute-time sample from the motor. Remember the most
   // recent upward departure separately so a prompt jump keeps both arcs.
   const takeoff=new Vector3(), launch=new Vector3()
-  let wasSwimming=false, left=-Infinity, last=-Infinity
+  let wasSwimming=false, from=river, left=-Infinity, last=-Infinity
   ctx.tick((t,dt,camera,p)=>{
     const a=ctx.action
     mesh.visible=false
@@ -259,20 +261,22 @@ export function spray(ctx) {
       // can enter and leave swim mode entirely between two samples.
       const past=min(.09,a.age||0)
       const missed=a.mode==='jump' && a.water!=null && a.age<.09 &&
-        p.y-a.velocity.y*past-11.75*past*past<=surface+.055 && left<t-past-.06
+        p.y-a.velocity.y*past-11.75*past*past<=a.water+.055 && left<t-past-.06
       if(wasSwimming || missed){
         left=t-past
         launch.copy(a.velocity)
+        from=a.water??river
         takeoff.copy(p).addScaledVector(launch,-past)
       }
     }
     wasSwimming=a.mode==='swim'
     count=size=0
     if(a.splashAge>=0 && a.splashAge<1.5 && a.splashPoint && a.splashVelocity){
-      burst(camera,a.splashPoint,a.splashVelocity,a.splashAge+.009,a.splash,a.skim,false)
+      burst(camera,a.splashPoint,a.splashVelocity,a.splashAge+.009,a.splash,a.skim,false,a.splashPoint.y)
     }
-    if(t-left<.72) burst(camera,takeoff,launch,t-left+.01,0,false,true)
+    if(t-left<.72) burst(camera,takeoff,launch,t-left+.01,0,false,true,from)
     if(!size) return
+    material.uniforms.level.value=surface
     if(ctx.actor?.eyes) eyes.copy(ctx.actor.eyes)
     else { eyes.copy(p); eyes.y+=1.46 }
     upload(position,count)

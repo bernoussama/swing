@@ -83,7 +83,7 @@ function stripe(b,x,z,w,d,y,col) {
   b.quad([l,y,e],[r,y,e],[r,y,a],[l,y,a],col)
 }
 
-function gully(b) {
+export function gully(b) {
   stripe(b,0,0,1,.497,.013,slit)
   stripe(b,0,.01,.942,.446,.017,rim)
   stripe(b,.012,.014,.924,.427,.02,iron)
@@ -101,7 +101,7 @@ function gully(b) {
   b.tri([.173,.028,.085],[.247,.043,.118],[.296,.028,.093],0x824324)
 }
 
-function plate(b) {
+export function plate(b) {
   // A cast hatch with a raised rim, a dark, recessed keyway and a
   // crisscross grip cast into the metal. The bevel catches the headlights.
   const n=24, radial=(i,r,y)=>[r*Math.cos(-i*Math.PI*2/n),y,r*Math.sin(-i*Math.PI*2/n)]
@@ -130,10 +130,10 @@ function plate(b) {
   }
 }
 
-function layer(ctx,draw,slots,name,map) {
-  const b=new Batch()
-  draw(b)
-  const material=ctx.material({
+// The castings' finish: the covers print from the road sheet (map), the
+// gullies weather by where they lie.
+export function metalMaterial(ctx,map) {
+  return ctx.material({
     side:FrontSide,map,
     bend:map?`
       float hot=length(instanceMatrix[0].xyz)>1.1?2.:
@@ -149,6 +149,12 @@ function layer(ctx,draw,slots,name,map) {
       }
     `
   })
+}
+
+function layer(ctx,draw,slots,name,map) {
+  const b=new Batch()
+  draw(b)
+  const material=metalMaterial(ctx,map)
   const mesh=new InstancedMesh(b.geometry(),material,slots.length)
   mesh.name=name
   mesh.count=0
@@ -159,17 +165,25 @@ function layer(ctx,draw,slots,name,map) {
   return {mesh,slots}
 }
 
-export function streetMetal(ctx,edges,map) {
-  const {avenues,crossings}=grid(ctx.borough)
-  const r=rng(9193), drains=[], plates=[]
-  function gullies({x,z,yaw,length}) {
+// The gullies at both ends of each pavement face (street/map.js
+// sidewalks()), just out past the kerb: plain data, drawn by streetMetal().
+// reach: metres from the face, or a function of the face.
+export function gullySlots(edges,r,reach=4.23,out=[]) {
+  for(const e of edges) {
+    const {x,z,yaw,length}=e, k=typeof reach==='function'?reach(e):reach
     const dx=Math.sin(yaw), dz=Math.cos(yaw)
     for(const s of [-1,1]) {
       const u=s*(length/2-3-r()*.6)
-      drains.push({x:x+dz*u+dx*4.23,z:z-dx*u+dz*4.23,yaw,s:1})
+      out.push({x:x+dz*u+dx*k,z:z-dx*u+dz*k,yaw,s:1})
     }
   }
-  for(const e of edges) if(!e.mills) gullies(e)
+  return out
+}
+
+export function streetMetal(ctx,edges,map) {
+  const {avenues,crossings}=grid(ctx.borough)
+  const r=rng(9193), drains=[], plates=[]
+  gullySlots(edges.filter(e=>!e.mills),r,4.23,drains)
   function cover(x,z,plume=false){
     plates.push({x,z,yaw:r()*Math.PI,s:plume ? 1.2 : 1})
     if(plume) (ctx.plumes??=[]).push([x,asphalt+.06,z,.29,2.6+r()*2])
@@ -187,7 +201,7 @@ export function streetMetal(ctx,edges,map) {
   for(const z of local.crossings) for(const x of local.avenues.slice(0,-1)) cover(x+21,z+2+r())
   // The mills draw on the sequence only after everything older, so the
   // covers and steam elsewhere keep their turns and sizes.
-  for(const e of edges) if(e.mills) gullies(e)
+  gullySlots(edges.filter(e=>e.mills),r,4.23,drains)
   const west=ctx.borough ? mills : {avenues:[],crossings:[]}
   for(const x of west.avenues) for(const z of west.crossings) cover(x-3.1,z+1.84)
   for(const z of west.crossings) for(const x of west.avenues) cover(x+21,z+2+r())

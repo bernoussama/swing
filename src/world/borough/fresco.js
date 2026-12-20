@@ -84,12 +84,24 @@ function locate(p,dir,centre,plane=null) {
   return found
 }
 
+// The addresses that have a picture, for a map that lists its own.
+export const sites=[...new Set([murals,trades,boards,signatures].flatMap(Object.keys))]
+
 export function fresco(p) {
-  const site=p.k+','+p.n
+  // A map may list its own walls (p.frescoes: [{site, f}]): each takes the
+  // picture of that address, on that face.
+  if(p.frescoes) {
+    for(const {site,f} of p.frescoes) picture(p,site,()=>f)
+    return
+  }
+  picture(p,p.k+','+p.n,locate)
+}
+
+function picture(p,site,find) {
   const entry=murals[site]||trades[site]||boards[site]||signatures[site]
-  if(!entry)return headline(p,site,locate)
+  if(!entry)return headline(p,site,find)
   const [key,dir,centre,width,a,bias]=entry
-  const f=locate(p,dir,centre)
+  const f=find(p,dir,centre)
   if(!f)return
   if(boards[site]) {
     if(f.m.roof)gantry(p,f,key,width,a)

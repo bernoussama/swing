@@ -1,7 +1,9 @@
 import './controls.css'
+import './pages.css'
 import { icon, ring } from './ink.js'
-import { form } from '../signup.js'
+import { fill } from './stub.js'
 import { markup as menuCard, key, SETTINGS, spoken, offered } from './menu.js'
+import { keeper } from './keep.js'
 
 const touch = (role, label) => `
   <button data-hold="${role}" type="button" aria-label="${label}">
@@ -31,15 +33,18 @@ function markup(options) {
         <div class="stick" aria-hidden="true">${ring}<i></i></div>
         ${touch('jump','Jump')}${touch('dive','Dive')}${touch('grip','Hold and drag to swing')}
       </div>
-      <button class="pause" type="button" data-do="togglePause" aria-label="Pause"
-              aria-keyshortcuts="P Escape" aria-haspopup="dialog">${ring}${icon('pause')}</button>
       <output></output>
+    </div>
+    <div class="corner" role="group" aria-label="Game">
+      <button class="pause" type="button" data-nopad data-do="togglePause" aria-label="Pause" title="Pause (Esc)"
+              aria-keyshortcuts="P Escape" aria-haspopup="dialog">${ring}${icon('pause')}</button>
     </div>
     <dialog class="card" aria-labelledby="pause-title">
       <article>${menuCard(options)}
       </article>
       <article class="race" tabindex="-1" hidden></article>
       <article class="panel" tabindex="-1" hidden></article>
+      <article class="atlas" tabindex="-1" aria-labelledby="atlas-title" hidden></article>
     </dialog>`
 }
 
@@ -58,18 +63,22 @@ export function overlay(on, state, invoke, canPulse=false) {
   root.innerHTML = markup({signup:__SIGNUP__, state:looks(), device, mode:initial})
   const get = query => root.querySelector(query)
   const menu = get('dialog'), pad = get('.pad'), cue = get('.cue')
+  // What the dialog holds over its backdrop while it is open, the radio's
+  // tuner (keep.js). The rest of the HUD steps back while paused: every
+  // page of the menu has the way to what it offered (controls.css).
+  const kept = keeper(menu, document.body), {keep, place} = kept
+  const corner = get('.corner')
+  // The top-right row: Multiplayer and the course (live.js), each the way
+  // straight to its page of the menu, docked before Pause in that order.
+  function dock(node) {
+    corner.insertBefore(node, corner.querySelector('.pause'))
+  }
   const output = get('output'), base = get('.stick'), knob = get('.stick i')
   const swing = get('[data-hold="grip"] svg:last-child')
   const settings = get('.settings'), full = get('.settings [data-do="fullscreen"]')
   const switches = SETTINGS.map(entry=>[entry,get('.settings [data-do="'+entry.do+'"]')])
-  // While paused, the strip again at the foot of the screen for a keyboard
-  // or a gamepad, less the keys the card shows itself (controls.css).
-  const held = cue.cloneNode(true)
-  held.classList.add('held')
-  held.setAttribute('aria-hidden','true')
-  menu.append(held)
   let mode = initial
-  let lastSound = state.sound, hidden = state.hide, fade, summit = false, shown = false
+  let lastSound = state.sound, lastMusic = state.music, hidden = state.hide, fade, summit = false, shown = false
   const notice = () => {
     output.textContent = state.boundary ? 'City limit · Turn back' : ''
   }
@@ -94,53 +103,71 @@ export function overlay(on, state, invoke, canPulse=false) {
   }
   const showFull = paint
   const actions = get('.actions'), leaders = get('.actions [data-do="board"]')
-  const pauseCard = get('article'), raceCard = get('article.race')
-  // A panel the game offers from the menu, such as the character: offer({
-  // label, swatch(), open(panel, back)}) puts its button beside Restart and
-  // the Leaderboard, with a round swatch of the CSS background swatch() gives; a tap
-  // empties the panel and calls open(panel, back), and the panel takes the
-  // menu's place until back() is called. offer(null) takes it away. The
-  // results card can open it too, with openPanel('race'), and Back returns there.
-  const entry = get('.actions .entry'), panel = get('article.panel')
-  let extra = null, origin = 'menu'
+  const pauseCard = get('article'), raceCard = get('article.race'), atlasCard = get('article.atlas')
+  // The pages of the menu, each behind a tile of the main page: Account
+  // ('entry'), Multiplayer ('crowd'), Map ('map') and Controls ('controls').
+  // offer({label, open(panel, back, from, close), swatch?(), navigate?(step)},
+  // at) shows the tile; a tap empties the panel and calls open(), and the
+  // page takes the main page's place until back() (its Back) returns there.
+  // `swatch()` gives the CSS background of the tile's round mark (Account's
+  // portrait). openPanel(from, at) opens a page from elsewhere: 'race',
+  // from the results card, where Back returns; 'play', straight from the
+  // game (the top row's Multiplayer and course): there Back still goes to
+  // the main page, and Escape, B, a click outside and the page's X,
+  // close(), return to play. A page with a navigate(step) of its own is
+  // given the gamepad while it is open, for the steps it takes.
+  const tiles = Object.fromEntries([...root.querySelectorAll('.actions [data-panel]')].map(b=>[b.dataset.panel,b]))
+  const entry = tiles.entry, panel = get('article.panel')
+  const extras = {}
+  let origin = 'menu', showing = 'entry'
   function swatch() {
-    if (extra) entry.querySelector('.swatch').style.background = extra.swatch?.() || ''
+    if (extras.entry) entry.querySelector('.swatch').style.background = extras.entry.swatch?.() || ''
   }
-  function offer(item) {
-    extra = item || null
-    entry.hidden = !extra
-    if (extra) {
-      entry.querySelector('span').textContent = extra.label
-      swatch()
-    }
+  function offer(item, at = 'entry') {
+    extras[at] = item || null
+    if (!tiles[at]) return
+    tiles[at].hidden = !item
+    if (item && at === 'entry') swatch()
     arrange()
   }
-  function openPanel(from = 'menu') {
-    if (!extra) return
+  function openPanel(from = 'menu', at = 'entry') {
+    if (!extras[at]) return
     origin = from
+    showing = at
     panel.replaceChildren()
+    panel.dataset.page = at
     view('panel')
-    extra.open(panel, back)
+    extras[at].open(panel, home, from, () => invoke('togglePause'))
     if (!panel.contains(document.activeElement)) panel.focus({preventScroll:true})
   }
-  // Back from the panel to the menu, with the focus on its button. Escape,
-  // B and a click outside the card come here first. Says whether it went back.
-  function back() {
-    if (panel.hidden || !menu.open) return false
+  // A page's Back: to the results it came from, else the main page, with
+  // the focus on the page's tile.
+  function home() {
+    if (!menu.open || panel.hidden) return false
     if (origin === 'race') view('race')
-    else view('menu',entry)
+    else view('menu', tiles[showing] || leaders)
+    origin = 'menu'
     swatch()
     return true
   }
-  // Get Updates, under the options, in a build that has it. Once the
+  // Escape, B and a click outside the card come here first, and close what
+  // a kept piece has open before anything else; then from a page one step
+  // back, the way it came: to the main page, the results, or (straight from
+  // play) nowhere, so the game goes on. Says whether it went back.
+  function back() {
+    if (!menu.open) return false
+    if (kept.back()) return true
+    if (panel.hidden || origin === 'play') return false
+    return home()
+  }
+  // Get Updates, in the card's stub, in a build that has it. Once the
   // address is on the list it says so instead.
-  const signup = __SIGNUP__ ? form('menu') : null
-  if (signup) get('.news').append(signup.node)
+  const signup = __SIGNUP__ ? fill(get('article .stub'), 'menu') : null
   let raceKeys = null
-  // The Leaderboard stands beside Restart when there is one. A setting
-  // shows only to the players it is for (a touch screen's own while touch
-  // is in use) and where the device can do it. They share one row, or two
-  // when there are too many for one: the count sets the columns (controls.css).
+  // The Leaderboard is a tile when there is one. A setting shows only to
+  // the players it is for (a touch screen's own while touch is in use) and
+  // where the device can do it. They share one row, or two when there are
+  // too many for one: the count sets the columns (controls.css).
   function arrange() {
     leaders.hidden = !state.board
     actions.dataset.n = [...actions.children].filter(b=>!b.hidden).length
@@ -151,11 +178,13 @@ export function overlay(on, state, invoke, canPulse=false) {
   }
   arrange()
   // The dialog shows the pause card, the race's results and leaderboard,
-  // or the offered panel. Back on the card, the focus goes to `to`.
+  // the offered panel or the big map. Back on the card, the focus goes to `to`.
   function view(name, to=leaders) {
     menu.classList.toggle('card', name === 'menu')
+    menu.dataset.page = name
     raceCard.hidden = name !== 'race'
     panel.hidden = name !== 'panel'
+    atlasCard.hidden = name !== 'atlas'
     pauseCard.hidden = name !== 'menu'
     if (name === 'menu' && menu.open) to.focus()
   }
@@ -177,8 +206,9 @@ export function overlay(on, state, invoke, canPulse=false) {
   on(root,'click',e=>{
     if (e.target === menu) invoke('togglePause')
     else {
-      if (e.target.closest('.actions .entry')) return openPanel()
-      const action = e.target.closest('[data-do]')?.dataset.do
+      const tile = e.target.closest('.actions [data-panel]')
+      if (tile) return openPanel('menu', tile.dataset.panel)
+      const hit = e.target.closest('[data-do]'), action = hit?.dataset.do
       if (action) invoke(action,e)
     }
   })
@@ -188,6 +218,7 @@ export function overlay(on, state, invoke, canPulse=false) {
   })
   function update() {
     get('.play').hidden = state.hide || state.paused
+    corner.hidden = state.hide
     if (summit !== state.summit) {
       summit = state.summit
       if (summit && !shown && !state.hide && !state.paused) {
@@ -207,30 +238,45 @@ export function overlay(on, state, invoke, canPulse=false) {
         arrange()
         swatch()
         menu.showModal()
+        place()
       }
       else {
         menu.close()
         if (root.contains(document.activeElement)) document.activeElement.blur()
         view('menu')
+        place()
       }
     }
     if (leaders.hidden === state.board) arrange()
     if (state.paused) signup?.paint()
-    const {sound} = state
+    const {sound} = state, score = lastMusic
+    lastMusic = state.music
     paint()
     if (fade && (state.boundary || state.paused || state.hide)) {
       clearTimeout(fade)
       fade = null
     }
     if (!fade) notice()
-    if (lastSound !== sound) {
+    if (lastSound !== sound || score !== lastMusic) {
+      const said = lastSound !== sound ? 'Sound '+(sound ? 'on' : 'off') : 'Music '+(lastMusic ? 'on' : 'off')
       lastSound = sound
-      if (!state.paused && !state.hide && !state.boundary) {
-        cue.hidden = true
-        output.textContent = lastSound?'Sound on':'Sound off'
-        clearTimeout(fade)
-        fade = setTimeout(()=>{ fade=null; notice() },1300)
-      }
+      say(said)
+    }
+  }
+  // A short note at the foot of the screen, in place of the controls strip,
+  // such as Sound on. Never over the menu or the city limit. It returns a
+  // function that takes this note back early, if it still shows.
+  function say(text, time=1300) {
+    if (state.paused || state.hide || state.boundary) return () => {}
+    cue.hidden = true
+    output.textContent = text
+    clearTimeout(fade)
+    const own = fade = setTimeout(()=>{ fade=null; notice() },time)
+    return () => {
+      if (fade !== own) return
+      clearTimeout(fade)
+      fade = null
+      notice()
     }
   }
   function activity(device) {
@@ -251,10 +297,15 @@ export function overlay(on, state, invoke, canPulse=false) {
   }
   function navigate(step) {
     if (!raceCard.hidden) return raceKeys?.(step)
+    // A panel's own steps first, where it has them; a step it leaves
+    // (false) is the walk's below.
+    const own = !panel.hidden && extras[showing]?.navigate
+    if (own && own(step) !== false) return
     // The buttons on show, in reading order, on the card or the offered
-    // panel: none that is hidden or meant for another kind of player.
+    // panel: none that is hidden or meant for another kind of player, and
+    // a link marked for the pad (renderboy.js).
     const card = panel.hidden ? pauseCard : panel
-    const buttons = [...card.querySelectorAll('button')].filter(b=>b.getClientRects().length)
+    const buttons = [...card.querySelectorAll('button,a[data-pad]')].filter(b=>b.getClientRects().length && getComputedStyle(b).visibility === 'visible')
     if (!buttons.length) return
     const i = Math.max(0,buttons.indexOf(document.activeElement))
     if (!step) return buttons[i].click()
@@ -303,7 +354,21 @@ export function overlay(on, state, invoke, canPulse=false) {
     root.remove()
   }
   update()
-  return {pad, update, fullscreen, activity, stick, aim, press, navigate, unplug, dispose, view, offer, openPanel, back,
-    raceCard, set raceKeys(fn){raceKeys=fn}, set rumbles(fn){rumbles=fn; arrange()},
+  // A setting's short name, as the game finds out what it is.
+  function rename(action, name) {
+    const word = get('.settings [data-do="'+action+'"] span')
+    if (word) word.textContent = name
+    const entry = SETTINGS.find(e=>e.do === action)
+    if (entry) entry.name = entry.label = name
+    paint()
+  }
+  return {pad, update, say, rename, fullscreen, activity, stick, aim, press, navigate, unplug, dispose, view, offer, openPanel, back, home, keep, dock,
+    // Whether the pause card itself is up: not the results, a board or a panel.
+    get card(){return menu.open && !pauseCard.hidden},
+    raceCard, atlasCard, set raceKeys(fn){raceKeys=fn}, set rumbles(fn){rumbles=fn; arrange()},
+    // Which page of the menu is open, if one is: 'entry', 'crowd', 'map' or 'controls'.
+    get page(){return menu.open && !panel.hidden ? showing : null},
+    // Which the dialog shows while it is open: 'menu', 'race', 'panel' or 'atlas'.
+    get viewing(){return !menu.open ? null : !pauseCard.hidden ? 'menu' : !raceCard.hidden ? 'race' : !panel.hidden ? 'panel' : 'atlas'},
     get device(){return mode==='controller'?'gamepad':mode==='touch'?'touch':'keyboard'}}
 }

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {bar,song,session,drive,durations,starts,lengths,guard,createScene} from '../src/sound/scene.js'
+import {bar,song,phrase,session,drive,durations,starts,lengths,guard,createScene} from '../src/sound/scene.js'
+import {fakeAudio,settle} from './audio.mjs'
 
 const rate=48000
 
@@ -10,7 +11,9 @@ test('the score loops on a bar line, and eight bars of overdub divide it',()=>{
   assert.equal(Math.round(song*rate),128*80000)
   assert.equal(durations.lift,drive)
   assert.equal(Math.round(drive*rate),8*80000)
-  assert(Math.abs(lengths.music-song-2*guard)<1e-9)
+  // The score is in files of a phrase: eight bars, sixteen to the song.
+  assert.equal(Math.round(phrase*rate),8*80000)
+  assert(Math.abs(lengths.music-phrase-2*guard)<1e-9)
   for(const t of [0,bar,37.3,song-1e-3,song,song+bar/2,5*song+121.9]){
     const heard={}
     const cue=createScene()
@@ -80,65 +83,42 @@ test('the score makes way for the quartet, which keeps its own time',()=>{
   assert(roof.room>0&&roof.music<.1*above.music+1e-9&&roof.music>0)
 })
 
-// A stand-in for the browser's audio graph that records what is started and when.
-function fakeAudio(){
-  const started=[]
-  const param=()=>({value:0,setTargetAtTime(){}})
-  const node=extra=>({connect:to=>to,disconnect(){},...extra})
-  class AudioContext{
-    currentTime=5
-    destination=node()
-    resume(){return Promise.resolve()}
-    suspend(){return Promise.resolve()}
-    decodeAudioData(file){return Promise.resolve({duration:0,stereo:file.byteLength===2})}
-    createGain(){return node({gain:param()})}
-    createChannelMerger(){return node()}
-    createBufferSource(){
-      const ctx=this
-      return node({playbackRate:param(),stop(){},start(when,offset){
-        started.push({when,offset,loop:this.loop,loopStart:this.loopStart,music:this.buffer.stereo,now:ctx.currentTime})
-      }})
-    }
-  }
-  return {AudioContext,started}
-}
-
 test('the drums join the score where the audio clock has it',async()=>{
-  const {AudioContext,started}=fakeAudio()
-  const before={AudioContext:globalThis.AudioContext,document:globalThis.document,fetch:globalThis.fetch}
-  globalThis.AudioContext=AudioContext
-  globalThis.document={hidden:false,addEventListener(){}}
-  globalThis.fetch=async url=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(String(url).includes('rooftops')?2:1)})
-  let ctx
-  globalThis.AudioContext=class extends AudioContext{constructor(){super();ctx=this}}
+  const audio=fakeAudio(), restore=audio.install(), {started}=audio
   try{
     const {createSound}=await import('../src/sound.js')
     const sound=createSound()
+    sound.soundtrack(true)
     assert.equal(sound.start(),true)
-    await new Promise(done=>setTimeout(done,10))
+    await settle()
     // The game's clock loses a little on every frame, as it does when frames are dropped.
     let t=300
-    const frame=peak=>{
+    const frame=async peak=>{
       t+=.047
-      ctx.currentTime+=.05
+      audio.ctx.currentTime+=.05
       sound.update({t,x:0,y:60,z:0,mode:'air',age:1,speed:40,peak})
+      await settle()
     }
-    for(let i=0;i<400;i++)frame(0)
-    const voice=start=>started.find(s=>s.loop&&!s.music&&Math.abs(s.loopStart-start)<1e-9)
-    const music=started.find(s=>s.music), lift=voice(starts.lift)
+    for(let i=0;i<400;i++)await frame(0)
+    const voice=start=>started.find(s=>s.loop&&Math.abs(s.loopStart-start)<1e-9)
+    // The score is wherever any one of its phrases is: they share one clock.
+    const music=started.find(s=>s.phrase>=0), lift=voice(starts.lift)
+    const score=when=>music.phrase*phrase+music.offset-starts.music+when-music.when
     assert(music&&lift&&!voice(starts.drive))
-    assert.equal(lift.when,music.when)
-    for(let i=0;i<40;i++)frame(1)
+    // The lift began on the same frame as the score, and within a sample of it.
+    assert.equal(lift.at,music.at)
+    const together=(lift.offset-starts.lift-score(lift.when))/bar
+    assert(Math.abs(together-Math.round(together))<1/rate/bar,'The lift came in '+together+' bars from the score')
+    for(let i=0;i<40;i++)await frame(1)
     const drums=voice(starts.drive)
     assert(drums&&drums.when>music.when+19)
-    const score=music.offset-starts.music+drums.when-music.when
-    const apart=(drums.offset-starts.drive-score)/bar
+    const apart=(drums.offset-starts.drive-score(drums.when))/bar
     assert(Math.abs(apart-Math.round(apart))<1e-9,'The drums came in '+apart+' bars from the score')
     // The game's own clock had drifted by more than a beat by then.
-    const drift=(t-300-(ctx.currentTime-5))/bar
+    const drift=(t-300-(audio.ctx.currentTime-5))/bar
     assert(Math.abs(drift-Math.round(drift))>.15)
     sound.toggle()
   }finally{
-    Object.assign(globalThis,before)
+    restore()
   }
 })

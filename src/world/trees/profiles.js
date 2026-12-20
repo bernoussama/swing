@@ -72,7 +72,7 @@ export const waterfront = `
 // Paint elevations along the kerb, across it and down into the crown.
 // The source is the same branching structure and the same washes used
 // at eye level. The profiles also give the distant trees their shadows.
-const border = 3
+export const border = 3
 const axes = [['x','y'],['z','y'],['x','z']]
 
 function project(brush,image,model,axis,offsetX,offsetY,tile) {
@@ -125,7 +125,7 @@ function project(brush,image,model,axis,offsetX,offsetY,tile) {
   brush.restore()
 }
 
-function print(models,image,tile) {
+export function print(models,image,tile) {
   // Filter the leaf studies once at their approximate projected scale.
   const sheet = document.createElement('canvas')
   sheet.width = image.width/8

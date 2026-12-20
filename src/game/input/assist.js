@@ -1,7 +1,7 @@
-// The camera assist is one switch, for touch screens only, off until turned
-// on in this browser. A thumb there has to hold the line and turn the view
-// at once: with the assist the view looks after itself. In a race it leads
-// to the sphere ahead, and in free roam it comes round behind the flight.
+// The camera assist is one switch, the same for touch, keyboard and gamepad,
+// off until turned on in this browser. With it the view comes round by
+// itself behind the way the player moves (follow.js), and a hand on the view
+// still has it at once.
 const key = 'swing-assist'
 
 export function cameraAssist(storage=()=>localStorage) {

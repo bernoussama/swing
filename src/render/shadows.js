@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {inPortions} from './portions.js'
 
 // All maps share a basis. A point can lie hundreds of metres down a
 // ray from its caster. Selecting the map in light space keeps the fixed
@@ -144,7 +145,7 @@ function makeMap(ctx, name, nx, ny, type=T.UnsignedIntType) {
   }
 
   function draw(casters,center,distance) {
-    camera.position.copy(center).addScaledVector(u.sun.value,distance)
+    camera.position.copy(center).addScaledVector(caster(u),distance)
     camera.lookAt(center)
     camera.updateMatrixWorld()
     // The view translation is the negative light-space eye position.
@@ -176,7 +177,8 @@ function makeMap(ctx, name, nx, ny, type=T.UnsignedIntType) {
 // Keep references to the real transforms and GPU buffers. This scene never
 // updates them itself. In particular the small moving pass reuses the exact
 // skeleton and bind matrices without traversing the rest of the scene.
-function casters(root,material,staticOnly) {
+// after: what to call after each draw, if anything.
+function casters(root,material,staticOnly,after) {
   const pass=new T.Scene()
   pass.matrixWorldAutoUpdate=false
   root.traverseVisible(o=>{
@@ -185,7 +187,8 @@ function casters(root,material,staticOnly) {
       (Array.isArray(o.material) ? o.material.map(material) : material(o.material))
     let proxy
     if (o.isSkinnedMesh) {
-      proxy=new T.SkinnedMesh(o.geometry,mat)
+      // A figure may cast from a lighter geometry of its own (player/shade.js).
+      proxy=new T.SkinnedMesh(o.userData.shadow ?? o.geometry,mat)
       proxy.bindMatrix=o.bindMatrix
       proxy.bindMatrixInverse=o.bindMatrixInverse
       proxy.skeleton=o.skeleton
@@ -202,6 +205,7 @@ function casters(root,material,staticOnly) {
       proxy=new T.Mesh(o.geometry,mat)
     }
     proxy.matrixWorld=o.matrixWorld
+    if (after) proxy.onAfterRender=after
     pass.add(proxy)
   })
   return pass
@@ -225,7 +229,17 @@ function cityFrame({shapes=[],u,borough,crossing}) {
     hi.y=Math.max(hi.y,y+h*.5)
     hi.z=Math.max(hi.z,z+dz)
   }
-  const sun=u.sun.value
+  return fit(lo,hi,u)
+}
+
+// The direction the baked shadows are cast from: the sun, unless a world
+// sets its own (u.shadowSun) to cast them from higher in the sky while the
+// surfaces and the sky keep the hour of the evening.
+const caster=u=>(u.shadowSun??u.sun).value
+
+// The light's view of a box of the world, lo to hi.
+export function fit(lo,hi,u) {
+  const sun=caster(u)
   const right=new T.Vector3(0,1,0).cross(sun).normalize()
   const up=new T.Vector3().crossVectors(sun,right).addScaledVector(right,u.solar_skew.value)
   const span=hi.clone().sub(lo)
@@ -275,22 +289,34 @@ export function makeShadows(ctx) {
     return cutouts.get(m)
   }
 
-  function bake() {
+  // part: a streamed world may bake only its 'core' or its 'roofs' map,
+  // to spread the work over two frames. Without it both are baked.
+  function bake(part) {
+    const sun=caster(u)
     scene.updateMatrixWorld()
-    const blocks=casters(scene,material,true)
-    const bounds=cityFrame(ctx)
+    const blocks=casters(scene,material,true,ctx.portions ? inPortions() : null)
+    // A streamed world frames its own maps around the player.
+    const own=ctx.shadowFrame?.()
+    const bounds=own?.core??cityFrame(ctx)
     const front=bounds.depth/2+sun.dot(bounds.center)
     // All detail levels use the same depth interval. Distant towers can
     // still cast through the nearby patch, even at the edge of the city.
-    function capture(map,{center,width,height},rows) {
-      map.frame(width,height,bounds.depth,rows)
-      map.draw(blocks,center,front-sun.dot(center))
+    // A streamed world's outer map keeps its own, to reach its far end.
+    function capture(map,{center,width,height,depth},rows,alone=false) {
+      map.frame(width,height,alone ? depth : bounds.depth,rows)
+      map.draw(blocks,center,(alone ? depth/2+sun.dot(center) : front)-sun.dot(center))
       map.releaseTarget()
     }
-    const expanded=ctx.borough===true || ctx.crossing===true
-    capture(core,expanded ? cityFrame({u}) : bounds)
-    capture(roofs,{center:new T.Vector3(12,-5,1.5),width:112,height:60})
-    if (expanded) {
+    const expanded=own ? true : ctx.borough===true || ctx.crossing===true
+    if (part!=='roofs') capture(core,expanded && !own ? cityFrame({u}) : bounds)
+    if (part!=='core') capture(roofs,own?.roofs??{center:new T.Vector3(12,-5,1.5),width:112,height:60})
+    if (own) {
+      // The whole of a streamed world is baked once; the near maps follow.
+      if (own.city && part!=='roofs') {
+        capture(city,own.city,own.city.rows,true)
+        u.solar_city.value=city.depthTexture
+      }
+    } else if (expanded) {
       // The opposite shore and the river share the existing outer pass.
       // Extra vertical samples keep its sunset shadows sharp across water.
       capture(city,bounds,ctx.crossing===true ? 2048 : undefined)

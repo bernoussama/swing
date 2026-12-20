@@ -1,6 +1,6 @@
 import { Vector3 } from 'three'
 import { Batch } from '../batch.js'
-import { beamSolid } from './crossing.js'
+import { beamSolid, moved } from './crossing.js'
 import { crossingAir } from './wires.js'
 
 // A cable crew's temporary derrick reaches the service lighter moored
@@ -20,7 +20,7 @@ export function derrick(ctx,b,{frame,grade,wire}) {
   const box=(x,y,z,w,h,l,c,grip=true)=>{
     b.box(x,y,z,w,h,l,c)
     const p=new Vector3(...point(x,y,z)).applyMatrix4(frame)
-    ctx.solid(p.x,p.y,p.z,w,h,l,{yaw:-Math.PI/4,tag:'bridge',grip})
+    ctx.solid(p.x,p.y,p.z,w,h,l,{yaw:frame.yaw,tag:'bridge',grip})
   }
   box(-18.57,base,0,5.97,.48,9.14,steel)
   box(-18.57,base+.28,0,5.99,.16,9.2,copper)
@@ -104,7 +104,8 @@ export function derrick(ctx,b,{frame,grade,wire}) {
     d.box(-19.36+(end+19.36)*t,33.23+13.43*t,0,.198,.281,2.08-.666*t,steel)
   }
   b.box(end,47,0,2,1,3,copper,Math.PI/4)
-  ctx.solid(-14,47,-276,2,1,3,{tag:'bridge'})
+  const [hx,hy,hz,turn]=moved(frame,-14,47,-276)
+  ctx.solid(hx,hy,hz,2,1,3,turn ? {tag:'bridge',yaw:turn} : {tag:'bridge'})
   d.box(end,47.46,0,2.09,.117,3.09,amber,Math.PI/4)
   d.box(end,46.55,0,2.13,.13,3.17,iron,Math.PI/4)
   for (const k of sides) {

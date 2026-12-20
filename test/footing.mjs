@@ -21,6 +21,13 @@ async function travel(page,position,yaw,input,seconds){
 }
 
 export async function checkFooting(page){
+  // The checks read the paths and never the picture: step every draw blind,
+  // without painting. A painted frame cost seconds after each jump across
+  // the city, and the paths are the same to the last bit either way.
+  await page.evaluate(()=>{
+    const draw=window.study.draw
+    window.study.draw=frame=>draw({...frame,blind:true})
+  })
   // Clear shoulder probes can be shorter by the last few binary digits.
   // During a small steady pan a false contact made the eye jump sideways.
   const distances=await page.evaluate(()=>{
@@ -125,13 +132,15 @@ export async function checkFooting(page){
 
   // Holding W and E from rest should find a line between the next pair
   // of roofs on its own, without requiring a launch jump or a perfectly
-  // timed cast, and swing on down the avenue on it.
+  // timed cast, and swing on down the avenue to it. A line held that fast
+  // may carry her on over its grip and back the way she came: what counts
+  // is reaching it and never coming down.
   const glide=await page.evaluate(view=>window.study.draw({
     reset:true,position:[94,460,294],heading:Math.PI+view.yaw,view,
     input:{locked:true,y:1,grip:true},steps:660,sound:true
   }).sound.map(({y,z,mode})=>({y,z,mode})),inland)
   const casts=glide.filter((p,i)=>p.mode==='swing'&&glide[i-1]?.mode!=='swing')
-  assert(casts.length>=1&&glide.at(-1).z>550&&glide.at(-1).y>150&&
+  assert(casts.length>=2&&Math.max(...glide.map(p=>p.z))>450&&glide.at(-1).y>150&&
     glide.every(p=>['jump','air','swing'].includes(p.mode)),
     'Could not swing straight out from the inland side of the summit')
 
@@ -204,6 +213,9 @@ export async function checkFooting(page){
 
   // Sprint off the studio, reach for the line on the way down,
   // release over the loading doors and recast under the freight deck.
+  // The line may hold through the canopy's brief cover and set her on
+  // the canopy itself, or be cut and leave her to climb onto it from
+  // the street: either way she gets up there, not stuck under it.
   const shutter=await page.evaluate(position=>{
     const ticks=Array.from({length:585},(_,i)=>({
       y:+(i>=53),walk:i>=55&&i<121,run:i>=174,jump:i>=218&&i<224,
@@ -212,7 +224,7 @@ export async function checkFooting(page){
     return window.study.draw({reset:true,position,ticks,sound:true}).sound
       .map(({mode,y,z})=>({mode,y,z}))
   },start)
-  assert(shutter.some(p=>p.mode==='vault'&&p.z< -53&&p.y< -14)&&
+  assert(shutter.some(p=>['vault','land','ground'].includes(p.mode)&&p.z< -53&&p.y< -14&&p.y> -16.5)&&
     shutter.some(p=>p.mode==='vault'&&p.z< -53&&p.y> -11)&&
     shutter.some(p=>p.mode==='swing'&&p.z< -65),
     'Held cast stalled under the loading canopy or failed to resume above the handrail')

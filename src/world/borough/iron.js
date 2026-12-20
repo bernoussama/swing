@@ -43,7 +43,13 @@ function elevations(p) {
         if (other!==m && other.base<f.top-.05 && other.top>grid.y0+.02)
           cutOut(f,other.points,1.32,free)
       }
-      for (const [left,right] of free) {
+      // A map whose fronts stand on narrow lots (p.lotWidth) gives each
+      // lot of a long run its own address.
+      const runs = p.lotWidth ? free.flatMap(([a,z]) => {
+        const n = Math.max(1,Math.round((z-a)/p.lotWidth))
+        return Array.from({length:n},(_,i) => [a+(z-a)*i/n,a+(z-a)*(i+1)/n])
+      }) : free
+      for (const [left,right] of runs) {
         const first = Math.max(0,Math.ceil((left-grid.x0+grid.ww/2+.04)/grid.w))
         const last = Math.min(grid.cols-1,Math.floor((right-grid.x0-grid.ww/2-.04)/grid.w))
         if (last<first || right-left<2.42) continue
@@ -101,17 +107,24 @@ function attach(p,s,mode,rows) {
 function chooseLandings(p,views,random) {
   const slip=p.district==='slip'
   const room = s => s.rows - (s.m.ground&&!s.m.shop?1:0)
+  // A map may set its own escapes (p.escapes): {rooms(s), the most
+  // storeys a front stands under one; where(s), which fronts may; odds,
+  // that a block has any; each, that a front of it does; floors, the
+  // landings a block stops at}.
+  const own = p.escapes
+  const most = s => own?.rooms ? own.rooms(s) : 10
   const options = views.filter(s=>s.m.ground && (s.home || s.type==='mill') &&
-    room(s)>=2 && room(s)<=10 && s.h>2.66 && s.h<5 && s.right-s.left>4.55)
+    room(s)>=2 && room(s)<=most(s) && s.h>2.66 && s.h<5 && s.right-s.left>4.55 && (!own?.where || own.where(s)))
   let floors=0
-  if (random() < (p.district==='press' ? .97 : slip ? .83 : .78)) {
+  if (random() < (own?.odds ?? (p.district==='press' ? .97 : slip ? .83 : .78))) {
     for (const s of options) {
       if (s.type==='mill' && slip && random()<.51) continue
+      if (own?.each != null && random() >= own.each) continue
       const first = s.m.shop ? 0 : 1
       const levels = Array.from({length:room(s)},(_,i)=>first+i)
       if (attach(p,s,'escape',levels)) {
         floors += s.deck.rows.length
-        if (floors>=4 || random()<.7) break
+        if (floors>=(own?.floors ?? 4) || !own && random()<.7) break
       }
     }
   }

@@ -30,7 +30,8 @@ export function trail(ctx) {
   return {last:{value:last},impact:{value:impact}}
 }
 
-export const motion = /*glsl*/`
+// The rings alone, for any water.
+export const rippling = /*glsl*/`
 uniform vec4 impact, last[9];
 
 float ripple(vec2 p, float chop, float stroke) {
@@ -59,7 +60,9 @@ float ripple(vec2 p, float chop, float stroke) {
   }
   return wet*clamp(.72+stroke+chop*.7,.12,1.18);
 }
+`
 
+export const motion = /*glsl*/`${rippling}
 // Bow feather, two fold lines in the displaced water, then the two
 // lighter strands where foam churns up behind the screws.
 vec3 froth(vec3 pigment, vec2 p, vec3 milk, float chop, float stroke, float nib, vec2 bank) {

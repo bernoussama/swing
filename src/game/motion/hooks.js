@@ -10,6 +10,8 @@ export function hooks(geo) {
   const next = new Vector3(), at = new Vector3(), projected = new Vector3()
   const vel = new Vector3(), radial = new Vector3()
   const clear = (origin,anchor) => !geo.occluded(origin,anchor)
+  // The solid the last pick was found on, or -1.
+  let found = -1, source = -1
 
   function pick(origin,dir,velocity,avoid,side,power=false,clearance=0) {
     const {x,y,z} = origin
@@ -87,6 +89,7 @@ export function hooks(geo) {
         + (across*side < 0 ? .35 : 0)
       const entry = pool[candidates.length] ??= {point:new Vector3(),cost:0}
       entry.point.set(ax,ay,az)
+      entry.id = source
       if (avoid) cost += 3*Math.max(0,1-entry.point.distanceToSquared(avoid)/144)
       entry.cost = cost
       candidates.push(entry)
@@ -151,6 +154,7 @@ export function hooks(geo) {
 
     for (const s of geo.query(x-reach,z-reach,x+reach,z+reach,nearby)) {
       if (!s.grip || s.dynamic || s.maxY < floor || s.minY > y+reach) continue
+      source = s.id
       const {cos:c,sin:q} = s, w = s.w*.5, d = s.d*.5
       if (s.r) cylinder(s)
       else {
@@ -178,6 +182,7 @@ export function hooks(geo) {
     // against the remaining base scores, there is no need to trace more.
     candidates.sort((a,b) => a.cost-b.cost)
     let best = Infinity, result = null, attempts = 0
+    found = -1
     for (const candidate of candidates) {
       let {point,cost} = candidate
       if (cost >= best) break
@@ -188,10 +193,11 @@ export function hooks(geo) {
       if (cost < best) {
         best = cost
         result = point
+        found = candidate.id
       }
       if (++attempts >= 14) break
     }
     return result && result.clone()
   }
-  return {pick,clear}
+  return {pick,clear,found:() => found}
 }

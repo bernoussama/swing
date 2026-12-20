@@ -9,6 +9,22 @@ export function study(ctx,game){
   const {motor,lens,state}=game
   const {renderer,camera}=ctx
   let grip=false,jump=false
+  // With `sample`, every tick's movement state and the rig's joints, in
+  // the figure's own frame, kept until take(): the crowd's poses and
+  // stand-ins are made from them (tools/crowd).
+  const samples=[],names=['hip','spine_02','spine_03','neck','head','head_end','upperarm_l','lowerarm_l','hand_l','middle_01_l','upperarm_r','lowerarm_r','hand_r','middle_01_r','upperleg_l','lowerleg_l','foot_l','ball_l','upperleg_r','lowerleg_r','foot_r','ball_r']
+  const w=new Vector3(),r3=v=>Math.round(v*1000)/1000,r4=v=>Math.round(v*1e4)/1e4
+  function snap(){
+    const a=motor.action,root=game.actor.root,player=globalThis.rook,bones=player?.bones||[]
+    const yaw=root.rotation.y,c=Math.cos(yaw),s=Math.sin(yaw)
+    const joints=[]
+    for(const n of names){const b=bones.find(b=>b.name===n);if(!b){joints.push(0,0,0);continue}
+      b.getWorldPosition(w);w.sub(root.position)
+      joints.push(r3(c*w.x-s*w.z),r3(w.y),r3(s*w.x+c*w.z))}
+    return {t:r3(game.t),p:motor.position.toArray().map(r3),v:motor.velocity.toArray().map(r3),yaw:r3(motor.yaw),ry:r3(yaw),
+      mode:a.mode,move:a.move,hand:a.hand,anchor:a.anchor?a.anchor.toArray().map(r3):null,dive:!!a.dive,run:r3(motor.runSpeed),
+      wall:a.wall?a.wall.toArray().map(r3):null,joints}
+  }
   function draw(frame={}){
     const {reset,input={},steps=1,ticks,paint,night,warp}=frame
     if(frame.width&&frame.height)ctx.resize(frame.width,frame.height)
@@ -35,6 +51,7 @@ export function study(ctx,game){
       grip=move.grip
       jump=move.jump
       game.step(move,r)
+      if(frame.sample)samples.push(snap())
       if(frame.sound)sound.push(game.listen())
     }
     // A blind frame steps the game without painting it.
@@ -64,5 +81,5 @@ export function study(ctx,game){
     }
     return rows
   }
-  return {draw,heights,ctx,game,perf}
+  return {draw,heights,ctx,game,perf,take(){const out=samples.slice();samples.length=0;return out}}
 }

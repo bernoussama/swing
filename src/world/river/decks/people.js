@@ -1,5 +1,5 @@
 import { cast, palette } from '../../sidewalk/wardrobe.js'
-import { sailings } from '../lines.js'
+import * as city from '../lines.js'
 import { seats } from './rig.js'
 import { patch } from './paint.js'
 
@@ -37,7 +37,9 @@ export function contacts(b,index) {
 
 // Reuse the walkers' animation and LOD pools. Offset each cast's colours
 // and breathing phase so passing sailings have their own passengers.
-export function passengers(ctx) {
+export function passengers(ctx,lines=city) {
+  const {sailings} = lines
+  if (lines.turned) return aboard(ctx,lines)
   const traffic = sailings(0)
   const cabins = traffic.map(({id,index,vx,z,scale})=>{
     if (!company[index]) return []
@@ -58,6 +60,35 @@ export function passengers(ctx) {
       if (Math.abs(ship.x-p.x)>152 || Math.abs(ship.z-p.z)>136) continue
       for(const a of cabins[ship.id]){
         a.x=ship.x+a.dx
+        const gap=Math.hypot(a.x-player.x,a.z-player.z,a.y-player.y)
+        a.alpha=Math.min(1,Math.max(0,(gap-.21)*2.6))
+        visible.push(a)
+      }
+    }
+  })
+}
+
+// On a map's own lanes (lines.js lanes) the cast turns with the ship.
+function aboard(ctx,{sailings}) {
+  const traffic = sailings(0)
+  const cabins = traffic.map(({id,hull,scale})=>(company[hull] ?? []).map(([u,y,v,yaw,design,role='wait'],i)=>({
+    design,role,u:u*scale,v:v*scale,turn:yaw,x:0,y:y*scale-22.2,z:0,
+    yaw,scale:cast[design].height,
+    side:(i+id)%2?1:-1, phase:0, seed:(i*3.729+id*4.1)%16, stride:1.25,
+    dyes:palette(design,(i+id)%4), aside:0,glance:0,noShadow:true,alpha:1,
+    seatHeight:role==='sit' ? .466:undefined
+  })))
+  const visitors=ctx.sidewalkGuests??=[]
+  visitors.push((t,dt,camera,player,visible)=>{
+    const p=camera.position
+    if (p.y>130) return
+    for(const ship of sailings(t,traffic)){
+      if (Math.abs(ship.x-p.x)>152 || Math.abs(ship.z-p.z)>152) continue
+      const c=Math.cos(ship.yaw), n=Math.sin(ship.yaw)
+      for(const a of cabins[ship.id]){
+        a.x=ship.x+c*a.u+n*a.v
+        a.z=ship.z-n*a.u+c*a.v
+        a.yaw=ship.yaw+a.turn
         const gap=Math.hypot(a.x-player.x,a.z-player.z,a.y-player.y)
         a.alpha=Math.min(1,Math.max(0,(gap-.21)*2.6))
         visible.push(a)

@@ -1,5 +1,6 @@
 import {Box3, DynamicDrawUsage, Frustum, Matrix4, Vector3} from 'three'
 import {ensureBounds} from '../../render/bounds.js'
+import {resend} from '../../render/keep.js'
 import {attachment} from '../attach.js'
 
 // Batch groups contain a lot of cornices and piers with perfectly flat backs.
@@ -102,7 +103,7 @@ function stage(ctx) {
         return
       }
       limit=count
-      let next=0
+      let next=0,first=Infinity,last=0
       const out=index.array
       // A pan usually affects just one or two walls. Reuse the rest of the
       // previously submitted indices, even when they shift in the draw list.
@@ -114,15 +115,21 @@ function stage(ctx) {
         const end=Math.min(count,part.end)
         const start=next
         if(part.version===version && part.lastMask===part.mask && part.until===end) {
-          if(part.from!==next)out.set(saved.subarray(part.from,part.to),next)
+          if(part.from!==next) {
+            out.set(saved.subarray(part.from,part.to),next)
+            first=Math.min(first,next)
+            last=next+part.to-part.from
+          }
           next+=part.to-part.from
         } else {
+          first=Math.min(first,next)
           for(let i=part.start;i<end;i+=3) {
             if(faces[i/3]&part.mask)continue
             out[next++]=src[i]
             out[next++]=src[i+1]
             out[next++]=src[i+2]
           }
+          last=next
         }
         part.from=start
         part.to=next
@@ -134,10 +141,10 @@ function stage(ctx) {
       version++
       g.setDrawRange(0,next)
       mesh.visible=next>0
-      if(!next)return
-      index.clearUpdateRanges()
-      index.addUpdateRange(0,next)
-      index.needsUpdate=true
+      // Only what changed goes to the card: the parts before the first one
+      // rewritten or moved are where they were, and so are those after the
+      // last.
+      if(last>first)resend(index,first,last,next)
     })
   }
 }

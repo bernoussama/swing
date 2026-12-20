@@ -6,7 +6,7 @@ import {readFileSync} from 'node:fs'
 import {outfits,outfit,dusk,slots,tailoring,dress,restain,garment,COAT,SHOE,CUFF,NONE} from '../src/player/wardrobe.js'
 import {closet,closetKey,earned,parse,goldTime,asks} from '../src/game/closet.js'
 
-import {webs,web,white,swatch} from '../src/game/fiber/webs.js'
+import {webs,web,white,plain,swatch} from '../src/game/fiber/webs.js'
 import {people,person,rook} from '../src/player/people/index.js'
 import {looks,lookOf} from '../src/game/look.js'
 
@@ -93,16 +93,18 @@ function storage(initial={}){
   return {data,get:k=>k in data?data[k]:null,set:(k,v)=>{data[k]=String(v)}}
 }
 const goldSet=outfits.find(o=>o.unlock==='gold'),finishSet=outfits.find(o=>o.unlock==='finish')
-const free=outfits.find(o=>!o.unlock&&o!==dusk)
+// What a new player wears: Rook's own outfit.
+const start=outfit(rook.outfit)
+const free=outfits.find(o=>!o.unlock&&o!==start)
 
 test('without a finish, the locked sets stay locked and say what they ask',()=>{
   const store=storage()
   const c=closet({store})
-  assert.equal(c.worn,dusk)
+  assert.equal(c.worn,start)
   assert.deepEqual(c.list.filter(o=>!o.open).map(o=>o.ask).sort(),['Finish the race','Finish under 1:30'])
-  assert.deepEqual(c.choose(goldSet.id),{set:dusk,locked:'Finish under 1:30'})
-  assert.deepEqual(c.choose(finishSet.id),{set:dusk,locked:'Finish the race'})
-  assert.equal(c.worn,dusk)
+  assert.deepEqual(c.choose(goldSet.id),{set:start,locked:'Finish under 1:30'})
+  assert.deepEqual(c.choose(finishSet.id),{set:start,locked:'Finish the race'})
+  assert.equal(c.worn,start)
   // A player who neither chooses nor earns leaves nothing behind.
   assert.deepEqual(store.data,{})
   assert.deepEqual(c.choose(free.id),{set:free})
@@ -154,14 +156,14 @@ test('storage: a round trip, garbage, blocked, and a stored set that is locked o
   assert.deepEqual(parse('{"web":"gold"}'),{outfit:null,rope:'gold',won:[],person:null})
   assert.deepEqual(parse('{"web":"silver"}'),{outfit:null,rope:null,won:[],person:null})
   assert.deepEqual(parse('{"web":"gold","rope":"white"}'),{outfit:null,rope:'white',won:[],person:null})
-  assert.equal(closet({store:storage({[closetKey]:'{"outfit":"nothing"}'})}).worn,dusk)
+  assert.equal(closet({store:storage({[closetKey]:'{"outfit":"nothing"}'})}).worn,start)
   // A locked set stored without its unlock falls back to the default.
-  assert.equal(closet({store:storage({[closetKey]:JSON.stringify({outfit:goldSet.id})})}).worn,dusk)
-  assert.equal(closet({store:storage({[closetKey]:JSON.stringify({outfit:goldSet.id})}),best:()=>9000}).worn,dusk)
-  // Storage that throws, as in some private windows: Dusk, and choosing still works for the page.
+  assert.equal(closet({store:storage({[closetKey]:JSON.stringify({outfit:goldSet.id})})}).worn,start)
+  assert.equal(closet({store:storage({[closetKey]:JSON.stringify({outfit:goldSet.id})}),best:()=>9000}).worn,start)
+  // Storage that throws, as in some private windows: the defaults, and choosing still works for the page.
   const blocked={get(){throw new Error('blocked')},set(){throw new Error('blocked')}}
   const c=closet({store:blocked,best:()=>{throw new Error('blocked')}})
-  assert.equal(c.worn,dusk)
+  assert.equal(c.worn,start)
   assert.deepEqual(c.choose(free.id),{set:free})
   assert.deepEqual(c.finish(8000),[finishSet,goldSet])
 })
@@ -174,7 +176,7 @@ test('the Outfit swatches: one a set, named, locks showing their requirement, th
   outfits.forEach((o,i)=>{
     assert.match(buttons[i],new RegExp(`data-outfit="${o.id}"`))
     assert.match(buttons[i],/type="button"/)
-    assert.match(buttons[i],new RegExp(`aria-pressed="${o===dusk}"`))
+    assert.match(buttons[i],new RegExp(`aria-pressed="${o===start}"`))
     if(o.unlock){
       assert.match(buttons[i],/aria-disabled="true"/)
       assert.match(buttons[i],new RegExp(`aria-label="${o.name}, locked: ${asks[o.unlock]}"`))
@@ -200,8 +202,9 @@ test('the Outfit swatches: one a set, named, locks showing their requirement, th
   assert.equal(step(6,1,-COLUMNS),-1)
 })
 
-test('rope colors: white as it always was, first and by default, each named, kept with the outfit',()=>{
+test('rope colors: white first, blue by default, each named, kept with the outfit',()=>{
   assert.equal(webs[0],white)
+  assert.equal(plain,web('blue'))
   assert.equal(white.name,'White')
   assert.equal(white.id,'white')
   assert.deepEqual(white.tint,[1,1,1])
@@ -223,13 +226,13 @@ test('rope colors: white as it always was, first and by default, each named, kep
   for(const r of webs)assert.doesNotMatch(r.name,/web|rope/i)
   const store=storage()
   const c=closet({store})
-  assert.equal(c.web,white)
+  assert.equal(c.web,plain)
   assert.deepEqual(store.data,{})
   assert.equal(c.dye('gold'),web('gold'))
   assert.equal(c.dye('plaid'),web('gold'))
   assert.equal(JSON.parse(store.data[closetKey]).rope,'gold')
   assert.equal(closet({store}).web,web('gold'))
-  assert.equal(closet({store:storage({[closetKey]:'{"rope":"plaid"}'})}).web,white)
+  assert.equal(closet({store:storage({[closetKey]:'{"rope":"plaid"}'})}).web,plain)
   // White picked is kept, as a pick.
   c.dye('white')
   assert.equal(closet({store}).web,white)
@@ -238,10 +241,10 @@ test('rope colors: white as it always was, first and by default, each named, kep
   d.dye('white')
   assert.equal(JSON.parse(again.data[closetKey]).rope,'white')
   // Nobody loses a pick from before: a stored color other than white stays,
-  // and the white every record carried then is the default.
+  // and the white every record carried then was no pick, so the default.
   assert.equal(closet({store:storage({[closetKey]:'{"web":"violet","won":["finish"]}'})}).web,web('violet'))
   const old=storage({[closetKey]:'{"web":"silver","won":["finish"]}'}),e=closet({store:old})
-  assert.equal(e.web,white)
+  assert.equal(e.web,plain)
   e.finish(8000)
   assert.deepEqual(JSON.parse(old.data[closetKey]),{won:['finish','gold']})
   const html=webMarkup(webs.map(r=>({id:r.id,name:r.name,swatch:swatch(r)})),'gold')
@@ -291,29 +294,26 @@ test('people: Rook first and by default, each named and kept with the outfit, ne
 })
 
 test('people: each wears their own outfit until the player picks one, then the pick stays on whoever plays',()=>{
-  const sets=new Set()
   for(const p of people){
     assert.ok(outfit(p.outfit)&&!outfit(p.outfit).unlock,p.id+' wears an open outfit of their own')
-    sets.add(p.outfit)
   }
-  assert.equal(sets.size,people.length,'no two people in the same outfit by default')
-  assert.equal(rook.outfit,dusk.id,'Rook as before')
+  assert.equal(rook.outfit,'tide','a new player starts in Tide')
   const store=storage()
   const c=closet({store})
-  assert.equal(c.worn,dusk)
-  const other=people[1]
+  assert.equal(c.worn,start)
+  const other=people.find(p=>p.outfit!==rook.outfit)
   c.cast(other.id)
   assert.equal(c.worn,outfit(other.outfit))
   assert.equal(JSON.parse(store.data[closetKey]).outfit,undefined,'nothing picked, nothing written')
   assert.equal(closet({store}).worn,outfit(other.outfit))
   c.cast('rook')
-  assert.equal(c.worn,dusk)
+  assert.equal(c.worn,start)
   // Picking the outfit a person already wears still counts as a pick.
-  c.choose(dusk.id)
-  assert.equal(JSON.parse(store.data[closetKey]).outfit,dusk.id)
+  c.choose(start.id)
+  assert.equal(JSON.parse(store.data[closetKey]).outfit,start.id)
   c.cast(other.id)
-  assert.equal(c.worn,dusk)
-  assert.equal(closet({store}).worn,dusk)
+  assert.equal(c.worn,start)
+  assert.equal(closet({store}).worn,start)
   // A record from before people, with an outfit in it, keeps that outfit for everyone.
   const old=closet({store:storage({[closetKey]:JSON.stringify({outfit:free.id})})})
   for(const p of people)assert.equal((old.cast(p.id),old.worn),free)

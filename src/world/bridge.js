@@ -1,11 +1,11 @@
-import { Matrix4 } from 'three'
 import { Batch, rng } from './batch.js'
 import { wires, crossingAir, landmarkAir } from './bridge/wires.js'
 import { tower } from './bridge/tower.js'
 import { promenade, solid } from './bridge/promenade.js'
 import { approach } from './bridge/approach.js'
 import { terminal } from './bridge/terminal.js'
-import { route, beamSolid, crossing, lightOffset, inspectionRail } from './bridge/crossing.js'
+import { beamSolid, crossing, lightOffset, inspectionRail, placement } from './bridge/crossing.js'
+import { span, skew, anchors, farEnd, grade, at, walk } from './bridge/measures.js'
 import { derrick } from './bridge/derrick.js'
 import { bridgeTraffic } from './bridge/fleet.js'
 import { landing as island } from './bridge/landing.js'
@@ -15,11 +15,6 @@ import { horizons } from './bridge/horizon.js'
 import { watch } from './bridge/visibility.js'
 import { flags, traffic } from './bridge/motion.js'
 
-// Local X crosses the deck. Chainage s increases toward Manhattan along -Z.
-const span = 343 * Math.SQRT2, skew = .72
-const anchors = [-243,span+270], farEnd = 882
-const grade = s => 13-.000041*(s-span/2)**2
-const at = (x,h,s) => [x,grade(s)+h,-s]
 const both = [-1,1]
 const ink = 0x302d41, umber = 0x614553
 const dark = {color:0x48394a,kind:'iron'}, steel = {color:0x795659,kind:'iron'}
@@ -277,19 +272,26 @@ function roadway(b, { line, bulb }, random,ends,path) {
   }
 }
 
-export function bridge(ctx) {
-  const borough=ctx.borough===true
-  const open=ctx.crossing===true
-  const ends=[borough?-443:-568,open?975.75:farEnd], landing=borough?-479.5:-732
+// The Brooklyn Bridge, with its real 486 m main span. By default it stands
+// where the city has it. A map that has the river elsewhere passes:
+//   frame: {x, z, yaw}, the first (Brooklyn) tower on the centreline and the
+//     deck's bearing, local -Z toward Manhattan (see crossing.js placement);
+//   ends: [Brooklyn street, Manhattan end] chainage, landing: the Brooklyn
+//     ramp's foot, when its streets meet the deck elsewhere;
+//   reaches: false, to leave out the city's two painted crossings up and
+//     down the river when the map has its own;
+//   civic: false, to leave out the Manhattan landing's pavilion and its
+//     plaza where the map's own streets run;
+//   borough, open: the city's modes, read from ctx when not given.
+export function bridge(ctx,options={}) {
+  const borough=options.borough??ctx.borough===true
+  const open=options.open??ctx.crossing===true
+  const ends=options.ends??[borough?-443:-568,open?975.75:farEnd], landing=options.landing??(borough?-479.5:-732)
   const foot=borough?grade(landing):-19.1
-  const frame = new Matrix4().makeRotationY(-Math.PI/4).setPosition(-70,0,-182)
+  const frame = placement(options.frame)
+  frame.borough = borough
   const random=rng(1883), b=new Batch(), wire=wires(ctx,frame)
-  const path=open ? {...route(frame,grade,span),at,wire,anchor:anchors[1],end:ends[1],landing:1010} : null
-  if (open) {
-    const slope=-.000082*(path.end-span/2), length=path.landing-path.end
-    const top=grade(path.end), bend=(top+length*slope+13.76)/(length*length)
-    path.exitGrade=s=>top+(s-path.end)*(slope-bend*(s-path.end))
-  }
+  const path=open ? walk(frame,wire,{end:ends[1],civic:options.civic!==false}) : null
   b.push(frame)
   tower(b,wire,0,skew,random,ctx,frame)
   tower(b,wire,span,0,random,ctx,frame)
@@ -297,7 +299,7 @@ export function bridge(ctx) {
   roadway(b,wire,random,ends,path)
   if (open) island(ctx,path)
   else farViaduct(b,wire,random)
-  approach(ctx,b,wire,frame,grade,anchors[0],ends[0])
+  approach(ctx,b,wire,frame,grade,anchors[0],ends[0],borough)
   if (borough) terminal(ctx,b,wire,frame,grade,ends[0])
   else ramp(b,wire,ends[0],landing,foot)
   if (open) {
@@ -310,10 +312,10 @@ export function bridge(ctx) {
   const structure=b.build(ctx,{
     name:'East River · masonry, roadway and arched approaches',
     aerial:open ? landmarkAir : crossingAir
-  })
+  },true)
   if (open) {
     watch(ctx,structure)
-    horizons(ctx,wire,frame)
+    if (options.reaches!==false) horizons(ctx,wire,frame)
   }
   wire.draw()
   flags(ctx,frame,span)

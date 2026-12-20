@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { makeStage } from '../src/render/index.js'
+import { makeRenderer, makeStage } from '../src/render/index.js'
 import { city } from '../src/world.js'
 import { suit } from './suit.js'
 import { animator } from './poses.js'
@@ -248,7 +248,7 @@ function progress(n){loading.querySelector('b').textContent=Math.round(n*100)+'%
 
 const sky=new T.Texture(), art={east:new T.Texture(),flight:new T.Texture()}
 const paintings=Promise.all([painting(sundown,sky),painting(east,art.east),painting(mural,art.flight)])
-const ctx=makeStage(canvas,{sky,art})
+const ctx=makeStage(makeRenderer(canvas),{sky,art})
 function fit(){ctx.resize(canvas.clientWidth*Math.min(2,devicePixelRatio),canvas.clientHeight*Math.min(2,devicePixelRatio))}
 fit()
 addEventListener('resize',fit)

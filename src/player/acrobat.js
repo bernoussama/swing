@@ -1134,6 +1134,35 @@ export function acrobat({rig,root,uniforms}) {
     jolt=.3-1.1*yank+.5*arrive
   }
 
+  // A burst straight ahead with nothing to hold. The first kick snaps the
+  // knees up and draws the elbows in. Then she lies out flat along the way
+  // she is going, head first, both arms swept back along the ribs and the
+  // legs streaming behind.
+  function dash(age,v,beat) {
+    const h=hand
+    const yank=sin(PI*sat(age/.24))
+    const away=smooth(.06,.3,age)
+    const tail=sin(age*9.3+beat.variation*PI)
+    const climb=Math.atan2(v.y,max(4,Math.hypot(v.x,v.z)))/D
+    const lean=mix(17+24*yank,clamp(80-climb,16,96),away)
+    const base=roll(-13*bank+h*4*(1-away)).multiply(pitch(lean))
+    const hip=base.clone().multiply(yaw(h*7*(1-away)))
+    const back=base.clone().multiply(pitch(15*yank-11*away)).multiply(yaw(-h*6*away))
+    const head=roll(-6*bank).multiply(pitch(clamp(lean-56*away,-24,34))).multiply(yaw(11*bank))
+    pelvis.set(-h*.021,.905-.05*yank,-.05-.05*away)
+    spine(hip,back,head)
+    const snap=yank*(1-away)
+    leg(h,base,-15+57*snap+3*tail,6,5,13+71*snap,36,4)
+    leg(-h,base,5+46*snap-3*tail,8,8,37+52*snap,31,-5)
+    arm(h,mix(31,-56,away)+3*tail,mix(26,15,away),8,mix(72,9,away),.36,12,-8)
+    arm(-h,mix(24,-62,away)-3*tail,mix(29,19,away),8,mix(78,13,away),.36,12,-9)
+    aimX=.3*bank
+    aimY=.12
+    furrow=-.52
+    drag=h*(.2+.5*yank)
+    jolt=.3-1.1*yank
+  }
+
   // Along a wall on her shoes. The body leans out from the brick over the
   // feet, the near hand trails on it and the far elbow drives the stride.
   let wallStride=0, wallSide=0, kickSide=0
@@ -1434,7 +1463,8 @@ export function acrobat({rig,root,uniforms}) {
     if(mode==='swim') {
       const expression=swim(t,dt,reset||change,v,bank,action)
       ;({aimX,aimY,furrow,drag,jolt}=expression)
-    } else if((move==='zip' || move==='point') && action.anchor) zip(action.moveAge??age,v,action,beat,move==='point')
+    } else if(move==='zip') dash(action.moveAge??age,v,beat)
+    else if(move==='point' && action.anchor) zip(action.moveAge??age,v,action,beat,true)
     else if(move==='wallrun' && action.runWall) wallrun(dt,reset||change,v,action)
     else if(hoist) ascend(age,dt,first,v,action,beat)
     else if(mode==='swing') {
@@ -1514,7 +1544,7 @@ export function acrobat({rig,root,uniforms}) {
       flipUntil=-1
     }
     if(trick) {
-      const closing=mode!=='air' || action.dive || (action.touchdown??Infinity)<.3
+      const closing=mode!=='air' || move==='zip' || action.dive || (action.touchdown??Infinity)<.3
       const done=smooth(0,1,trickTime/trickSpan)
       trickTime+=dt*(closing ? (done<.28 ? -2.6 : 2.6) : 1)
       if(trickTime<=0 || trickTime>=trickSpan) trick=null
@@ -1524,7 +1554,7 @@ export function acrobat({rig,root,uniforms}) {
       }
     }
     // Named for the sound of the cloth going round.
-    fly.turn=trick || (mode==='air' && t<flipUntil ? 'flip' : null)
+    fly.turn=trick || (mode==='air' && move!=='zip' && t<flipUntil ? 'flip' : null)
   }
   fly.turn=null
   function expression() {

@@ -1,10 +1,11 @@
 // npm run sound [-- music|city]
 // No samples, VSTs, Python packages or network. ffmpeg supplies libmp3lame.
-import { mkdirSync, renameSync } from 'node:fs'
+import { mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { once } from 'node:events'
 import { spawn } from 'node:child_process'
-import { guard, durations, lengths, starts } from '../../src/sound/scene.js'
+import { guard, phrase, durations, lengths, starts } from '../../src/sound/scene.js'
+import { count, level } from '../../src/sound/phrases.js'
 
 const rate = 48000
 const toSamples = t => Math.round(t*rate)
@@ -42,10 +43,25 @@ async function encode(name,samples,channels,kbps) {
 const only = process.argv[2]
 if (!only || only==='music') {
   const { score } = await import('./score.mjs')
-  const stereo = new Float32Array(toSamples(lengths.music)*2)
-  pad(stereo,score(),guard)
-  // Bass and drums need fewer bits than the minutes they fill: about 3.4 MB.
-  await encode('rooftops',stereo,2,128)
+  const song = score(), total = song[0].length
+  const size = toSamples(guard), length = toSamples(phrase)
+  // A file to a phrase, with the ends of its two neighbours in the guard
+  // bands, fading across each cut as phrases.js has it: the encoder is given
+  // no edge at a cut, and the files played over one another are the song.
+  for (let n=0; n<count; n++) {
+    const stereo = new Float32Array(toSamples(lengths.music)*2)
+    for (const [ch,samples] of song.entries()) {
+      for (let i=-size; i<length+size; i++)
+        stereo[(i+size)*2+ch] = samples[(n*length+i+total)%total]*level(i/rate)
+    }
+    // Bass and drums need fewer bits than the minutes they fill: about 3.5 MB in all.
+    await encode('rooftops-'+n,stereo,2,128)
+  }
+  // A phrase left by a longer cut of the song would be built and sent with these.
+  for (const name of readdirSync(out)) {
+    const n = /^rooftops-(\d+)\.mp3$/.exec(name)?.[1]
+    if (n>=count) rmSync(out+name)
+  }
 }
 if (!only || only==='city') {
   const { foley } = await import('./foley.mjs')

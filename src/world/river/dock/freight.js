@@ -525,8 +525,8 @@ function bays(ctx,b,n) {
   rope(b,[-339.3,-.26,-170.3],[-306.1,-.26,-170.3],2.74,.062,tar,6)
 }
 
-export function freight(ctx,b,n) {
-  quay(ctx,b,n,-375,-281,-209,'12',undefined,ink)
+export function freight(ctx,b,n,edge=quay) {
+  edge(ctx,b,n,-375,-281,-209,'12',undefined,ink)
   slip(ctx,b,n,-375,-181,Math.PI/2,true)
   slip(ctx,b,n,-281,-155,-Math.PI/2,true)
   gantry(ctx,b,n)

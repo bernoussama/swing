@@ -103,6 +103,9 @@ export function build(ctx,program) {
     }
     blocks.push(p)
   }
+  // A map that streams its own pieces (built away from the stage, a part
+  // of the map at a time) takes the blocks and their sheets as they are.
+  if (program.collect) return program.collect({blocks,layers,materials})
   const view=sight(blocks)
   const details=stream(ctx,blocks,materials,program.name)
   if (program.later) return later(ctx,program,blocks,{shells,materials,wall,finish,view,details})

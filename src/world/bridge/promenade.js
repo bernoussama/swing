@@ -11,8 +11,11 @@ const sides = [-1,1]
 export function solid(ctx,frame,x,y,s,w,h,d,grip=true) {
   const p = new Vector3(x,y,-s).applyMatrix4(frame)
   const reach=(w+d)*Math.SQRT1_2*.5
-  if ((ctx.borough!==true && p.x+reach < -368) || p.z+reach < -146) return
-  ctx.solid(p.x,p.y,p.z,w,h,d,{yaw:-Math.PI/4,tag:'bridge',grip})
+  // Pieces past the city's playable ground are left out, measured at the
+  // city's own place wherever the crossing stands.
+  const home = frame.home ? new Vector3(x,y,-s).applyMatrix4(frame.home) : p
+  if ((frame.borough!==true && home.x+reach < -368) || home.z+reach < -146) return
+  ctx.solid(p.x,p.y,p.z,w,h,d,{yaw:frame.yaw,tag:'bridge',grip})
 }
 
 // Break the hardware into short runs. Only the bays around the camera

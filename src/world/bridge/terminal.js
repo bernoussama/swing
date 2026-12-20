@@ -2,7 +2,7 @@ import { Vector3 } from 'three'
 import { Batch, rng } from '../batch.js'
 import { solid } from './promenade.js'
 import { crossingAir } from './wires.js'
-import { refuge } from './crossing.js'
+import { refuge, moved } from './crossing.js'
 import { slash } from './landing/relief.js'
 
 const sandstone={kind:'stone',color:0xb48c70}
@@ -520,8 +520,9 @@ function plaza(d,place,random) {
 
 export function terminal(ctx,b,wire,frame,grade,start) {
   const ground=new Batch()
-  ground.box(-398,-19.225,146,56,.35,54,{kind:'asphalt',color:0x827277})
-  ctx.solid(-398,-19.225,146,56,.35,54,{tag:'bridge',grip:false})
+  const [gx,gy,gz,turn]=moved(frame,-398,-19.225,146)
+  ground.box(gx,gy,gz,56,.35,54,{kind:'asphalt',color:0x827277},turn)
+  ctx.solid(gx,gy,gz,56,.35,54,turn ? {tag:'bridge',grip:false,yaw:turn} : {tag:'bridge',grip:false})
   const d=ground.push(frame).push(0,0,-start)
   b.push(0,0,-start)
   function place(x,y,z,w,h,depth,c,grip=true) {
@@ -547,7 +548,7 @@ export function terminal(ctx,b,wire,frame,grade,start) {
     ctx.light?.(p.x,p.y,p.z,8.44,0xff9247,1.47-z*.036)
   }
   b.pop()
-  const mesh=d.pop().pop().build(ctx,{name:'Old ferry approach · lamps and stair rails',aerial:crossingAir})
+  const mesh=d.pop().pop().build(ctx,{name:'Old ferry approach · lamps and stair rails',aerial:crossingAir},true)
   const center=new Vector3(0,-3,20-start).applyMatrix4(frame)
   ctx.tick((t,dt,camera)=>{mesh.visible=center.distanceToSquared(camera.position)<173*173})
 }

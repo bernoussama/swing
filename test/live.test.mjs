@@ -1,8 +1,9 @@
+import {readFileSync} from 'node:fs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {live,span,fresh} from '../worker/live.js'
 import worker from '../worker/index.js'
-import {floor,every,hold,least,worth,spoken,ask,poll,fold} from '../src/game/live.js'
+import {floor,every,hold,worth,spoken,ask,poll} from '../src/game/live.js'
 import {database} from './d1.mjs'
 
 const now=Date.UTC(2026,11,14,12)
@@ -41,30 +42,42 @@ test('live: counts browsers in play in the last 75 seconds, once each',async()=>
   assert.deepEqual(await response.json(),{live:2,at:seconds})
 })
 
-test('live: one count per location every ten seconds, and never older than ten seconds',async()=>{
+test('live: one count every ten seconds for the whole game, one row read per location, and never older than ten seconds',async()=>{
   const {db:base,sql}=database()
   for(let i=0;i<150;i++)played(sql,'s'+i,'p'+i,i%60)
   const {db,seen}=counted(base),cache=edge()
+  const counts=()=>sql.prepare("SELECT COUNT(*) AS n FROM race_stats WHERE key='live'").get().n
   const first=await live(get(),db,now,cache)
   assert.deepEqual(await first.json(),{live:150,at:seconds})
   assert.equal(first.headers.get('Cache-Control'),'public, max-age='+fresh)
-  assert.equal(seen.n,1)
-  // More players arrive; within ten seconds everyone gets the shared answer,
-  // and a browser may keep it only for what is left of the ten.
+  // The stored answer, then the count that stores a new one.
+  assert.equal(seen.n,2)
+  assert.equal(counts(),1)
+  // More players arrive; within ten seconds everyone here gets the shared
+  // answer, and a browser may keep it only for what is left of the ten.
   for(let i=150;i<160;i++)played(sql,'s'+i,'p'+i,0)
   for(const later of [1,4,9]){
     const r=await live(get('/play/live?x='+later),db,now+later*1000,cache)
     assert.deepEqual(await r.json(),{live:150,at:seconds})
     assert.equal(r.headers.get('Cache-Control'),'public, max-age='+(fresh-later))
   }
-  assert.equal(seen.n,1,'The database is asked once in ten seconds')
+  assert.equal(seen.n,2,'The database is not asked again here in ten seconds')
+  // Another location within the ten seconds: one row read, no count, the
+  // same answer, for what is left of the ten.
+  const there=await live(get(),db,now+3000,edge())
+  assert.deepEqual(await there.json(),{live:150,at:seconds})
+  assert.equal(there.headers.get('Cache-Control'),'public, max-age='+(fresh-3))
+  assert.equal(seen.n,3)
   const fresher=await live(get(),db,now+fresh*1000,cache)
   assert.deepEqual(await fresher.json(),{live:160,at:seconds+fresh})
-  assert.equal(seen.n,2)
+  assert.equal(seen.n,5)
   // A stored answer from the future, as after a clock step, is not trusted.
-  const back=await live(get(),db,now,cache)
+  const back=await live(get(),db,now,edge())
   assert.deepEqual(await back.json(),{live:160,at:seconds})
-  assert.equal(seen.n,3)
+  assert.equal(counts(),1)
+  // Without race_stats, each location counts for itself, as before.
+  sql.exec('DROP TABLE race_stats')
+  assert.deepEqual(await (await live(get(),db,now,edge())).json(),{live:160,at:seconds})
 })
 
 test('live: reads only the last moments through the play_recent index, and works without it',async()=>{
@@ -110,18 +123,56 @@ test('live: the Worker answers /play/live wherever it is asked, home or not',asy
   assert.equal((await worker.fetch(new Request('https://swing.example/play/live'),{})).status,204)
 })
 
-test('pill: shown from 100 players, and read aloud as a way to the board',()=>{
+test('pill: the number from 100 players, else the word Multiplayer, read aloud as a way to the panel',()=>{
   assert.equal(floor,100)
   for(const n of [null,undefined,0,99,NaN,99.5,'150',-1])assert.equal(worth(n),false,String(n))
   for(const n of [100,187,12345])assert.equal(worth(n),true)
-  assert.equal(spoken(187),'187 playing now, open leaderboard')
-  assert.equal(spoken(1234),'1,234 playing now, open leaderboard')
+  assert.equal(spoken(187),'187 playing now, open multiplayer')
+  assert.equal(spoken(1234),'1,234 playing now, open multiplayer')
+  for(const n of [null,0,99])assert.equal(spoken(n),'Open multiplayer',String(n))
+})
+
+test('pill: Multiplayer, always there while the HUD is up, the count beside the word from 100 players',()=>{
+  const source=readFileSync(new URL('../src/game/live.js',import.meta.url),'utf8')
+  const pill=source.slice(source.indexOf('export function livePill'),source.indexOf('// The course, the second button'))
+  // Shown from the first answer, whatever it is.
+  assert.match(pill,/const show = on && answered/)
+  assert.match(pill,/root\.classList\.toggle\('counted',worth\(n\)\)/)
+  assert.match(pill,/\$\{people\}<span class="name">Multiplayer<\/span>/)
+  assert.match(source,/\.ink-live \.count \{display:none;/)
+  assert.match(source,/\.ink-live\.counted \.count \{display:flex\}/)
+  // On a phone the people stand for the word, and the button keeps its
+  // full name for a screen reader.
+  assert.match(source,/@media \(max-width:599px\) \{\n  \.ink-live \.name \{display:none\}\n\}/)
+  assert.match(pill,/root\.setAttribute\('aria-label',spoken\(n\)\)/)
+  assert.match(pill,/root\.setAttribute\('aria-haspopup','dialog'\)/)
+  // No word that folds away.
+  assert.doesNotMatch(source,/classList.add\('folded'\)|Playing</)
+})
+
+// Multiplayer and the course are pieces of one top-right row: they flow in
+// it, docked before Pause, and never set a place of their own. There is no
+// Discord in it: the stub's links have it.
+test('pill: Multiplayer and the course flow in the top-right row, before Pause',()=>{
+  const source=readFileSync(new URL('../src/game/live.js',import.meta.url),'utf8')
+  const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8')
+  const overlay=readFileSync(new URL('../src/game/input/overlay.js',import.meta.url),'utf8')
+  assert.doesNotMatch(source,/position:fixed|--pills|ResizeObserver/)
+  assert.match(main,/ui\.menu\.dock\(playing\.node\)/)
+  assert.match(main,/ui\.menu\.dock\(course\.node\)/)
+  assert(main.indexOf('ui.menu.dock(playing.node)')<main.indexOf('ui.menu.dock(course.node)'),'Multiplayer comes before the course')
+  assert.match(overlay,/corner\.insertBefore\(node, corner\.querySelector\('\.pause'\)\)/)
+  assert.doesNotMatch(overlay,/discord/i)
+  // Each opens its page of the menu straight from play.
+  assert.match(main,/livePill\(\{open:\(\)=>page\('crowd'\)\}\)/)
+  assert.match(main,/courseButton\(\{open:\(\)=>page\('map'\)\}\)/)
+  assert.match(main,/ui\.menu\.openPanel\('play',at\)/)
 })
 
 test('pill: the count, or nothing when it cannot be had',async()=>{
   const answer=(status,body)=>async(path,init)=>{
     assert.equal(path,'/play/live')
-    assert.equal(init.credentials,'omit')
+    assert.equal(init.credentials,'same-origin')
     return new Response(body===undefined?null:typeof body==='string'?body:JSON.stringify(body),{status})
   }
   assert.equal(await ask(answer(200,{live:187,at:1})),187)
@@ -188,29 +239,28 @@ test('pill: asks every thirty seconds while the tab is on show, and stops while 
   assert.equal(t.timers.size,0)
 })
 
-test('pill: folds a few seconds in, or sooner as the first-visit line goes or the race clock comes up',()=>{
+test('pill: a credit reads in full for four seconds before it folds to its mark',()=>{
   assert.equal(hold,4000)
-  // Nothing else on: after `hold` on show.
-  let f=fold(),shown=0
-  while(f.step(100,false,false))shown+=100
-  assert.equal(shown+100,hold)
-  assert.equal(f.folded,true)
-  assert.equal(f.step(16,true,false),false,'Folded stays folded')
-  // The first-visit line up the whole time: still after `hold`.
-  f=fold();shown=0
-  while(f.step(100,true,false))shown+=100
-  assert.equal(shown+100,hold)
-  // The line goes a couple of seconds in: the pill folds with it.
-  f=fold()
-  assert.equal(f.step(2000,true,false),true)
-  assert.equal(f.step(16,false,false),false)
-  // The line goes before the pill has been read: it waits for `least`.
-  f=fold()
-  assert.equal(f.step(200,true,false),true)
-  assert.equal(f.step(200,false,false),true)
-  assert.equal(f.step(least-400,false,false),false)
-  // The race clock comes up: at once.
-  f=fold()
-  assert.equal(f.step(100,false,false),true)
-  assert.equal(f.step(16,false,true),false)
+})
+
+test('live: those playing are everyone in the multiplayer rooms, paused ones included, where that is more',async()=>{
+  const {everyone}=await import('../worker/index.js')
+  const counted=(n,at=100)=>new Response(JSON.stringify({live:n,at}),{status:200,headers:{'Content-Type':'application/json','Cache-Control':'public, max-age=7'}})
+  const request=new Request('https://swingverse.app/play/live')
+  const listed=cities=>async()=>new Response(JSON.stringify({cap:200,at:1,cities}),{headers:{'Content-Type':'application/json'}})
+  // More in the rooms than in play in a tab on show: the rooms' count.
+  let r=await everyone(counted(188),request,{},listed({manhattan:[196,85],sunset:[60]}))
+  assert.deepEqual(await r.json(),{live:341,at:100})
+  assert.equal(r.headers.get('Cache-Control'),'public, max-age=7')
+  // Fewer: the count of those in play stands.
+  r=await everyone(counted(400),request,{},listed({manhattan:[196],sunset:[]}))
+  assert.deepEqual(await r.json(),{live:400,at:100})
+  // No crowd, or a list that cannot be read: the count of those in play.
+  r=await everyone(counted(50),request,{},async()=>new Response('off',{headers:{'Content-Type':'text/plain'}}))
+  assert.deepEqual(await r.json(),{live:50,at:100})
+  r=await everyone(counted(50),request,{},async()=>{throw new Error('down')})
+  assert.deepEqual(await r.json(),{live:50,at:100})
+  // An answer that is not a count goes through as it was.
+  const none=new Response(null,{status:204})
+  assert.equal(await everyone(none,request,{},listed({manhattan:[9]})),none)
 })

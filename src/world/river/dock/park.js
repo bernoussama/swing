@@ -142,8 +142,8 @@ function promenade(ctx,b,n) {
   for(const s of sides) stripe(n,530+s*2.71,-161,.39,50.45,0xd8b489)
 }
 
-export function park(ctx,b,n) {
-  quay(ctx,b,n,502,558,-188,'02',paving)
+export function park(ctx,b,n,edge=quay) {
+  edge(ctx,b,n,502,558,-188,'02',paving)
   slip(ctx,b,n,544,-188)
   bandstand(ctx,b,n)
   baskets(ctx,b,n)

@@ -7,8 +7,8 @@ const glow = {kind:'light',color:0xffc985,glow:-1.7}
 
 // A brick car barn closes each end of the line. Trains run in and out of
 // a tall arched opening; the street passes through a lower one beneath.
-function barn(b, face, out) {
-  const {z, under} = line, depth = 46, half = 15, top = 9, street = -19.2
+function barn(b, face, out, z = line.z) {
+  const {under} = line, depth = 46, half = 15, top = 9, street = -19.2
   const x = face+out*depth*.5
   b.box(x,(street+top)*.5,z-half+3,depth,top-street,6,brick)
   b.box(x,(street+top)*.5,z+half-3,depth,top-street,6,brick)
@@ -37,9 +37,16 @@ function barn(b, face, out) {
   b.box(f-out*.05,top-.6,z,.1,.9,10,sash)
 }
 
-export function barns(ctx) {
+// ends: a map's line ends, [{x, z, yaw, out}], each barn turned with its line.
+export function barns(ctx, ends) {
   const b = new Batch()
-  barn(b,west,-1)
-  barn(b,east,1)
+  if (ends) for (const e of ends) {
+    b.push(e.x,0,e.z,e.yaw)
+    barn(b,0,e.out,0)
+    b.pop()
+  } else {
+    barn(b,west,-1)
+    barn(b,east,1)
+  }
   b.build(ctx,{name:'Inland El • car barns'})
 }

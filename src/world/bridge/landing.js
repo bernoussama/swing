@@ -19,7 +19,7 @@ function site(ctx,path,structure,origin) {
   const grade=q=>path.grade(origin+q)
   function solid(x,y,q,w,h,depth,grip=true,slope=0) {
     const p=point(x,y,q)
-    ctx.solid(p.x,p.y,p.z,w,h,depth,{yaw:-Math.PI/4,slope,tag:'bridge',grip})
+    ctx.solid(p.x,p.y,p.z,w,h,depth,{yaw:frame.yaw,slope,tag:'bridge',grip})
   }
   function place(x,y,q,w,h,depth,style,grip=true) {
     b.box(x,y,-q,w,h,depth,style)
@@ -34,8 +34,13 @@ function site(ctx,path,structure,origin) {
   }
   function finish(name,q,range) {
     b.pop()
-    const mesh=d.pop().pop().build(ctx,{name})
+    const mesh=d.pop().pop().build(ctx,{name},true)
     const center=point(0,-5,q)
+    // Where the scenery comes as the player nears it (the island), these
+    // vertices do (landing/late.js): the rule below never shows them
+    // from further off.
+    ctx.approach?.({name,at:[center.x,center.z],show:range,make:{maker:'landing',name,
+      x:frame.elements[12],z:frame.elements[14],yaw:frame.yaw,end:path.end,civic:path.civic}}).hold(mesh)
     ctx.tick((t,dt,camera)=>{
       mesh.visible=center.distanceToSquared(camera.position)<range*range
     })
@@ -54,9 +59,11 @@ export function landing(ctx,path) {
   const station=site(ctx,path,structure,end)
   tubes(station,path.landing-end,q=>path.exitGrade(end+q))
   walk(station,gate,rng(3108))
-  pavilion(station,rng(712))
-  plaza(station,rng(1117))
+  if (path.civic) {
+    pavilion(station,rng(712))
+    plaza(station,rng(1117))
+  }
   station.finish('East River · lanterns and flight mosaics',22,176)
-  const approach=structure.pop().build(ctx,{name:'East River · island approach and civic steps',aerial:landmarkAir})
+  const approach=structure.pop().build(ctx,{name:'East River · island approach and civic steps',aerial:landmarkAir},true)
   watch(ctx,approach)
 }

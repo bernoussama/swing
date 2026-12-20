@@ -7,7 +7,7 @@ const stride = s => s?.tag === 'parapet' ? .54 : s?.tag === 'pier' ? .41 :
   s?.tag === 'crane' ? .47 : s?.tag === 'skylight' || s?.tag === 'prop' ? .43 : STEP
 const pitched = s => s?.slope && (s.tag === 'building' || s.tag === 'skylight') && Math.abs(s.slope) <= 1.9
 
-export function body(geo,waterAt=null,leaving=null) {
+export function body(geo,waterAt=null,leaving=null,pond=null) {
   const to = new Vector3(), from = new Vector3()
   const near = [], occupied = [], swept = []
   let departing = null
@@ -411,6 +411,11 @@ export function body(geo,waterAt=null,leaving=null) {
           return entry
         }
       }
+      // So is a pond, over the bed that stops the fall a little lower.
+      if (pond && y <= pond.level && p.y > pond.level && floor?.y < pond.level && pond.at(x,z)) {
+        if (action) action.wetTouch = true
+        return (v.y+Math.sqrt(v.y*v.y+2*g*(p.y-pond.level)))/g
+      }
       if (!floor || floor.y < y) continue
       time = Math.max(0,(v.y+Math.sqrt(Math.max(0,v.y*v.y+2*g*(p.y-floor.y))))/g)
       break
@@ -572,5 +577,9 @@ export function body(geo,waterAt=null,leaving=null) {
     return 0
   }
 
-  return {reset,move,below,clear,stackTop,separate,touchdown,hurdle,dismount}
+  // Where nothing else holds the body up, it stands on the street, except
+  // over water. The street is no solid of the city's: the view keeps above it.
+  const street = (x,z) => waterAt?.(x,z) ? -Infinity : STREET
+
+  return {reset,move,below,clear,stackTop,separate,touchdown,hurdle,dismount,street}
 }

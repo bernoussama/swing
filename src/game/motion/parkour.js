@@ -6,7 +6,7 @@ const VAULT = .38
 export function parkour(geo,body,p,v,action,wind) {
   const start = new Vector3(), end = new Vector3()
   const point = new Vector3(), normal = new Vector3(), across = new Vector3()
-  let bypass, fireEscape, lowCanopy, ceiling, wall, crest, climb, side, kicked, short, corner, bay, back
+  let bypass, fireEscape, lowCanopy, ceiling, wall, crest, climb, side = 0, kicked, short, corner, bay, back
   const facade = new Vector3()
   const kickNormal = new Vector3(), adjacent = []
 
@@ -227,7 +227,7 @@ export function parkour(geo,body,p,v,action,wind) {
   function mount(contact,intent) {
     if (!contact || contact.s.tag !== 'pier' || contact.s.dynamic) return false
     const h = geo.top(contact.s,p.x,p.z)
-    if (h-p.y > 1.36 || h-p.y < 0 || h > -21.72) return false
+    if (h-p.y > 1.36 || h-p.y < 0 || h > (action.water ?? -22.2)+.48) return false
     short = false
     normal.set(contact.nx,0,contact.nz)
     if (normal.dot(intent) > -.42) return false

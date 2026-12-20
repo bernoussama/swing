@@ -6,14 +6,17 @@ import { ironPrints, streetMetal } from './iron.js'
 
 // Half a block in each tile, facing the incoming traffic. Keep paint and
 // repair work on the same surface, even from the highest rooftops.
-const atlas = {
+export const atlas = {
   local:[0,0,12,32], back:[12,0,12,32],
   avenue:[24,0,18,32], express:[42,0,18,32],
   el:[0,32,18,32], quay:[18,32,12,32],
   broad:[30,32,18,18], small:[30,50,18,12],cycle:[48,32,12,32],
 }
 const white='#dbd5c4', yellow='#d4983a'
-function asphaltAtlas(low) {
+// oneWay: another map's one-way streets read without the centre line,
+// their stop line across the whole road and no arrow: 'back' one lane,
+// 'el' two, 'quay' three, 'express' four (today's sheet is oneWay false).
+export function asphaltAtlas(low,{oneWay=false}={}) {
   const sheet=document.createElement('canvas')
   sheet.width=sheet.height=low ? 1536 : 2048
   const c=sheet.getContext('2d',{willReadFrequently:true}), r=rng(917203)
@@ -187,8 +190,10 @@ function asphaltAtlas(low) {
       c.restore()
       continue
     }
-    const el=kind==='el', quay=kind==='quay', wide=w===18 && !el
-    const cycle=kind==='cycle'
+    // One way, the el's and the quay's parts read two lanes and three.
+    const lane2=oneWay&&kind==='el', lane3=oneWay&&kind==='quay'
+    const el=kind==='el'&&!oneWay, quay=kind==='quay'&&!oneWay, wide=w===18 && !el
+    const cycle=kind==='cycle', one=oneWay&&(kind==='back'||kind==='express'||lane2||lane3)
     if(cycle) {
       for(const side of [-1,1]) {
         const x=side*4.8
@@ -210,19 +215,25 @@ function asphaltAtlas(low) {
       rect(s*h-(s>0?.27:0),0,.27,d,'#242333')
       rect(s*h-(s>0?.22:0),0,.22,d,'#726a6e')
       rect(s*h-(s>0?.55:.07),0,.56,d,'#28283676')
-      if(wide||quay) {
+      if(wide&&!lane2||quay||lane3) {
         for (let i=7;i<d;i+=8) rect(s*3.13-.071,i,.142,2.67,white)
       }
-      if(!quay) {
+      if(!quay&&!lane3) {
         rect(s*(el ? 4.8 : h-2.6)-.056,5.5,.112,d,el?'#a69c93':'#c8c5b9')
         if(el) {
           for(let i=7;i<d;i+=2) line([[s*4.91,i],[s*6.65,i+1.3]],.13,'#96857a')
         }
       }
     }
-    rect(-.19,5.6,.118,d,yellow)
-    rect(.071,5.6,.118,d,yellow)
-    rect(.07,5.4,(wide ? 6.25 : el ? 4.74 : quay ? 5.98 : 3.4)-.07,.32,white)
+    if(one) {
+      const stop=wide ? 6.25 : lane3 ? 5.98 : 3.4
+      rect(-stop,5.4,2*stop,.32,white)
+      if(wide) for(let i=7;i<d;i+=8) rect(-.071,i,.142,2.67,white)
+    } else {
+      rect(-.19,5.6,.118,d,yellow)
+      rect(.071,5.6,.118,d,yellow)
+      rect(.07,5.4,(wide ? 6.25 : el ? 4.74 : quay ? 5.98 : 3.4)-.07,.32,white)
+    }
     // Centre the zebra bars on the pairs of tactile curb cuts.
     const n=wide||el? 15 : 10
     for(let i=0;i<n;i++) {
@@ -240,7 +251,7 @@ function asphaltAtlas(low) {
       scars(4.58,9.51,1.9,2.5,58)
       scars(4.92,12.29,1.87,2,41)
     } else if(kind==='express') {
-      arrow(4.7,16.4,.05)
+      if(!one) arrow(4.7,16.4,.05)
     } else if(kind==='local') {
       arrow(1.82,8.42)
       stencil(1.85,16,'25',1.81,2.21)
@@ -262,25 +273,22 @@ function asphaltAtlas(low) {
   return map
 }
 
-function surface(ctx) {
-  const b=new Batch(), backdrop=new Batch(), r=rng(9883)
+// Today's road, tile by tile, in the order it is laid: the avenues x
+// crossings loops, each tile's key and then its tone drawn from rng(9883).
+// A tile is half a block of the sheet ({x,z,yaw,key,d,color}: d metres
+// long from (x,z), facing yaw); a blank is a block's courtyard
+// [x0,x1,z0,z1].
+export function gridPlan(ctx) {
+  const r=rng(9883), tiles=[], blanks=[]
   const {left:west,right:east,bottom:south,avenues,crossings}=grid(ctx.borough)
-  const tar={kind:'asphalt',color:0x4a4852}
-  const blank=(x0,x1,z0,z1)=>{
-    backdrop.quad([x0,asphalt,z1],[x1,asphalt,z1],[x1,asphalt,z0],[x0,asphalt,z0],tar)
-  }
+  const blank=(x0,x1,z0,z1)=>blanks.push([x0,x1,z0,z1])
   function tile(x,z,yaw,key,d) {
-    const [u,v,w,h]=atlas[key], a=w/2, m=.045
-    const l=(u+m)/64, rr=(u+w-m)/64, t=1-(v+m)/64, bb=1-(v+h-m)/64
     const tone=.916+r()*.084
     // Cold aggregate by the river, warmer earth in the old industrial
     // districts and a darker, recently milled surface by the financial towers.
     const tint=z<-65 ? [.94,1,.99] : x<-174 ? [1,.947,.882] :
       x>190 ? [.897,1,.973] : z>257 ? [.905,.923,.969] : [1,.992,.96]
-    b.push(x,asphalt,z,yaw)
-    b.quad([-a,0,d],[a,0,d],[a,0,0],[-a,0,0],
-      {kind:'asphalt',color:tint.map(c=>c*tone)},[[l,bb],[rr,bb],[rr,t],[l,t]])
-    b.pop()
+    tiles.push({x,z,yaw,key,d,color:tint.map(c=>c*tone)})
   }
   for(const z of crossings) {
     const h=halfRoad(z)
@@ -356,10 +364,69 @@ function surface(ctx) {
       for(const [l,e] of gaps) blank(l,e,a,c)
     }
   }
+  return {tiles,blanks}
+}
+
+// Where a part of the sheet lies on it, as a tile's corners read it (the
+// far end first): the whole part, or (another map's long blocks) from..to
+// sheet metres down it.
+export function sheetUV(key,from=0,to=atlas[key][3]) {
+  const [u,v,w]=atlas[key], m=.045
+  const l=(u+m)/64, rr=(u+w-m)/64, t=1-(v+from+m)/64, bb=1-(v+to-m)/64
+  return [[l,bb],[rr,bb],[rr,t],[l,t]]
+}
+
+// plan: the tiles and blanks to lay (gridPlan: today's).
+function surface(ctx,plan=gridPlan(ctx)) {
+  const b=new Batch(), backdrop=new Batch()
+  const tar={kind:'asphalt',color:0x4a4852}
+  for(const [x0,x1,z0,z1] of plan.blanks)
+    backdrop.quad([x0,asphalt,z1],[x1,asphalt,z1],[x1,asphalt,z0],[x0,asphalt,z0],tar)
+  for(const {x,z,yaw,key,d,color} of plan.tiles) {
+    const a=atlas[key][2]/2
+    b.push(x,asphalt,z,yaw)
+    b.quad([-a,0,d],[a,0,d],[a,0,0],[-a,0,0],{kind:'asphalt',color},sheetUV(key))
+    b.pop()
+  }
   backdrop.build(ctx,{name:'Courtyards',shadow:false,side:FrontSide})
   const map=asphaltAtlas(ctx.low)
   b.build(ctx,{name:'Asphalt',map,shadow:false,side:FrontSide,finish:roadGlaze,alphaTest:0})
   return map
+}
+
+// The same road laid from another map's plan, a few tiles at a time as
+// that map streams them in: a tile's corners (as surface() lays them, the
+// far end first), stretched to the road's width across.
+export function tileCorners({x,z,yaw,d,width},y=asphalt) {
+  const a=width/2, c=Math.cos(yaw), s=Math.sin(yaw)
+  return [[-a,d],[a,d],[a,0],[-a,0]].map(([u,v])=>[x+c*u+s*v,y,z-s*u+c*v])
+}
+// Each of that map's tiles also tells the finish where its street's walls
+// stand, as surface()'s finish reads them off today's grid: 'lane' per
+// corner, the offset from the street's centre line and the distance to
+// its fronts by world axis (999 and 0 on the axis it does not cross).
+const GRID=`  vec2 grid=vec2(mod(p.x+70.,82.)-41.,mod(p.z+2.,74.)-37.);
+  if(p.z<-80.) grid.y=p.z+120.;
+  else if(p.z<0.) grid.y=p.z+42.;
+  vec2 curb=vec2(13.,abs(p.z+42.)<36.?13.:10.);
+  vec2 travel=(curb-sign(ray.xz)*grid)/max(abs(ray.xz),vec2(.001));
+  float span=abs(grid.x)<13. ? travel.x : 0.;`
+const LANES=`  vec2 grid=vLane.xy;
+  vec2 curb=vLane.zw;
+  vec2 travel=(curb-sign(ray.xz)*grid)/max(abs(ray.xz),vec2(.001));
+  float span=abs(grid.x)<curb.x ? travel.x : 0.;`
+// The sheet's material as surface() builds it, for those tiles: oneWay
+// reads 'back' and 'express' without the centre line; shade gives up that
+// share of a map's higher sun (and its burning edge), as that map's own
+// ground does.
+export function sheetMaterial(ctx,{oneWay=false,aerial,shade=0}={}) {
+  if(!roadGlaze.includes(GRID)) throw new Error('The road finish changed')
+  const giveUp=shade ? `lit-=${shade.toFixed(3)}*(direct+glints)*grip*paint;
+  if(grade.y>.001)lit-=${shade.toFixed(3)}*grade.y*sunny*4.*shadow*(1.-shadow)*smoothstep(.02,.2,face)*(base*.55+.2)*vec3(1.35,.22,.06);\n` : ''
+  const m=ctx.material({name:'Asphalt',map:asphaltAtlas(ctx.low,{oneWay}),side:FrontSide,alphaTest:0,aerial,
+    finish:giveUp+roadGlaze.replace(GRID,LANES),bendDecl:'attribute vec4 lane; varying vec4 vLane;',bend:'vLane=lane;'})
+  m.fragmentShader='varying vec4 vLane;\n'+m.fragmentShader
+  return m
 }
 
 export function paving(ctx,edges,lights) {

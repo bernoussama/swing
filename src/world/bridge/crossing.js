@@ -15,13 +15,37 @@ export function route(frame,grade,span) {
   return {frame,grade,span,distance,walkHeight,walkX,edge}
 }
 
+// Where the crossing stands: the city's own place by default, or the place
+// a map gives, {x, z, yaw} of the first tower on its centreline, at the
+// city's own heights (the river at -22.2). Local -Z runs along the deck. A
+// frame moved from the city's place keeps that move, for the few pieces
+// whose layout is written in the city's world coordinates.
+export const site={x:-70,z:-182,yaw:-Math.PI/4}
+export function placement({x=site.x,z=site.z,yaw=site.yaw}={}) {
+  const frame=new Matrix4().makeRotationY(yaw).setPosition(x,0,z)
+  frame.yaw=yaw
+  if (x!==site.x||z!==site.z||yaw!==site.yaw) {
+    frame.home=new Matrix4().makeRotationY(site.yaw).setPosition(site.x,0,site.z)
+    frame.moved=frame.clone().multiply(frame.home.clone().invert())
+  }
+  return frame
+}
+
+// A point the city's code gives in its world coordinates, where it stands
+// with the crossing: [x, y, z, extra yaw].
+export function moved(frame,x,y,z) {
+  if (!frame.moved) return [x,y,z,0]
+  const p=new Vector3(x,y,z).applyMatrix4(frame.moved)
+  return [p.x,p.y,p.z,frame.yaw-site.yaw]
+}
+
 // Slope is the change of Y per metre of local +Z. Orient each box in
 // plan as well so even the diagonal stays of the skew crossing line up.
 export function beamSolid(ctx,frame,a,b,w,h,grip=true) {
   const dx=b[0]-a[0], ds=a[2]-b[2], length=Math.hypot(ds,dx)
   const p=new Vector3((a[0]+b[0])*.5,(a[1]+b[1])*.5,(a[2]+b[2])*.5).applyMatrix4(frame)
   ctx.solid(p.x,p.y,p.z,w,h,length+.008,{
-    yaw:-Math.PI/4-Math.atan2(dx,ds),slope:(a[1]-b[1])/length,tag:'bridge',grip
+    yaw:frame.yaw-Math.atan2(dx,ds),slope:(a[1]-b[1])/length,tag:'bridge',grip
   })
 }
 
@@ -302,7 +326,10 @@ function roadway(ctx,b,path,slots,ends,anchors) {
       hold(x+side*.113,truss ? .964 : .64,.645,truss?2.792:1.28,s,t,false)
       if (truss) {
         const p=at(x,2.16,s)
-        ctx.solid(-70+(x+s)*Math.SQRT1_2,p[1],-182+(x-s)*Math.SQRT1_2,
+        if (frame.moved) {
+          const q=new Vector3(...p).applyMatrix4(frame)
+          ctx.solid(q.x,q.y,q.z,.31,4.02,.33,{tag:'bridge',yaw:frame.yaw})
+        } else ctx.solid(-70+(x+s)*Math.SQRT1_2,p[1],-182+(x-s)*Math.SQRT1_2,
           .31,4.02,.33,{tag:'bridge',yaw:-Math.PI/4})
       } else {
         wire.line(at(x,1.28,s),at(x,1.28,t),.297,0x211e35,.97,.029)

@@ -18,6 +18,7 @@ export const idleTime=60
 //   timeout  the race called it off: too long with no checkpoint
 //   idle     no input and no checkpoint for idleTime
 //   hidden   the page was hidden or closed
+//   lost     the browser dropped the graphics, and the page starts again
 // After idle or hidden the attempt waits. If play goes on in the same run, it
 // carries on under the same ID, and its next record replaces the first.
 export function attempts({uuid,send,ids,context,elapsed,running,look=()=>({})}){
@@ -131,7 +132,15 @@ export function attempts({uuid,send,ids,context,elapsed,running,look=()=>({})}){
     if(a&&!a.waiting&&running())pause(a,'hidden',{beacon:true})
   }
 
-  return {heard,step,restart,hide,get current(){return current}}
+  // The graphics are gone and the page with them. An attempt that waited
+  // keeps the record it has: no one was playing.
+  function lost(){
+    const a=current
+    if(a&&!a.waiting&&running())report(a,'lost',{beacon:true})
+    current=null
+  }
+
+  return {heard,step,restart,hide,lost,get current(){return current}}
 }
 
 // The game's tracker, sending to /play/attempt beside the play counts, under
@@ -158,7 +167,7 @@ export function raceAttempts(stats,race,context,look){
     elapsed:()=>race.elapsed,running:()=>race.state==='run'})
   // Whatever happens here, the game and the race go on.
   const safe=f=>(...a)=>{try{f(...a)}catch{/* Keep playing. */}}
-  const api={heard:safe(tracker.heard),step:safe(tracker.step),restart:safe(tracker.restart),hide:safe(tracker.hide)}
+  const api={heard:safe(tracker.heard),step:safe(tracker.step),restart:safe(tracker.restart),hide:safe(tracker.hide),lost:safe(tracker.lost)}
   addEventListener('pagehide',api.hide)
   document.addEventListener('visibilitychange',()=>{if(document.hidden)api.hide()})
   return api

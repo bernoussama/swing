@@ -12,7 +12,9 @@ const types={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'
   '.woff2':'font/woff2','.woff':'font/woff','.mp3':'audio/mpeg','.ico':'image/x-icon','.png':'image/png',
   '.jpg':'image/jpeg','.webp':'image/webp','.webmanifest':'application/manifest+json'}
 
-export async function serve(build,port,host='127.0.0.1',bindings={}){
+// `route(request)`, if given, may answer a request before the Worker does,
+// with a Response, or leave it to the Worker with nothing.
+export async function serve(build,port,host='127.0.0.1',bindings={},route=null){
   const home=new URL('../out/'+build+'/',import.meta.url)
   await access(new URL('index.html',home))
   const ASSETS={
@@ -43,7 +45,7 @@ export async function serve(build,port,host='127.0.0.1',bindings={}){
         init.body=Buffer.concat(chunks)
       }
       const request=new Request(protocol+'://'+host+req.url,init)
-      const result=await worker.fetch(request,{ASSETS,...bindings})
+      const result=await route?.(request)??await worker.fetch(request,{ASSETS,...bindings})
       res.writeHead(result.status,Object.fromEntries(result.headers))
       res.end(req.method==='HEAD'?undefined:Buffer.from(await result.arrayBuffer()))
     }catch{

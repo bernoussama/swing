@@ -37,7 +37,7 @@ function wales(b,n,x,span,board,print) {
 
 // Open water is outboard, at local -Z. Hide the masonry below the
 // lowest trough too; no narrow gap between wall and swimmer.
-function revetment(b,n,length,random,print,yaw) {
+export function revetment(b,n,length,random,print,yaw) {
   const count=Math.max(3,Math.round(length/4.7)), step=length/count
   b.box(0,deck-.235,.37,length,.47,.74,coping)
   b.box(0,deck-.65,.19,length,.36,.41,mortar)

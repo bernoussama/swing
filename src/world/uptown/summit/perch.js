@@ -71,6 +71,17 @@ function steelwork(draw) {
 // The flush inspection plate and all its fittings stop at y=460. The
 // rim is continuous all the way round, even above the maintenance ladder.
 export function perch(kit,drawWorld,x,z){
+  perchParts(drawWorld,paint=>{
+    kit.layer('hatch',{map:plate(),shadow:false})
+    kit.draw(115,paint,'hatch')
+  },x,z)
+}
+
+// The same mast top and plate through any batches: drawWorld(range,fn)
+// draws about the mast's axis, face(fn) draws the plate's painted top face
+// in place, for a layer that carries plate() as its map.
+export const perchTop=460
+export function perchParts(drawWorld,face,x,z){
   // Close the shoulder where the mast steps down to the inspection plate.
   drawWorld(Infinity,b=>mould(b,[oct(2,430),oct(2*mastScale,430,brass)]))
   const draw=(range,paint)=>drawWorld(range,b=>{
@@ -79,10 +90,9 @@ export function perch(kit,drawWorld,x,z){
     b.pop()
   })
   steelwork(draw)
-  kit.layer('hatch',{map:plate(),shadow:false})
-  const height=460
+  const height=perchTop
   const surface={kind:'iron',color:0xf5e7e4}
-  kit.draw(115,b=>{
+  face(b=>{
     const corner=i=>{
       const a=(i-.5)*Math.PI/4,r=1.978/Math.cos(Math.PI/8)
       return [Math.sin(a)*r,0,Math.cos(a)*r]
@@ -95,7 +105,7 @@ export function perch(kit,drawWorld,x,z){
     }
     b.pop()
     b.pop()
-  },'hatch')
+  })
   draw(48,b=>{
     b.push(0,height,0)
     for(const diag of [true,false])around(b,()=>{

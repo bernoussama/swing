@@ -1,6 +1,7 @@
 import { rng } from '../../batch.js'
 import { flat, stripe, oval, arc, clump } from '../../borough/parks/site.js'
 import { tau, walks, shore, lake, isle, meadow, fountain, wheel, lookout, bandstand, boathouse, grove, open } from './plan.js'
+import { bed } from './basin.js'
 
 const gravel = {kind:'sand',color:0xc9a784}, edge = {kind:'stone',color:0x9c8576}
 const water = {kind:'glass',color:0x4c8690,glow:.07}, deep = {kind:'glass',color:0x447c8c,glow:.06}
@@ -77,13 +78,10 @@ function pond(park) {
       b.quad(at(a,isle.r+1.2,.1),at(t,isle.r+1.2,.1),at(t,isle.r,.5),at(a,isle.r,.5),{kind:'stone',color:0x7a6c66})
     }
   })
-  // A low kerb keeps a walker on the bank. The water itself is ankle deep.
-  for (let i = 0; i < steps; i += 2) {
-    const [a,c] = rim[i], [d,e] = rim[i+2]
-    const room = park.at((a+d)*.5,(c+e)*.5)
-    room.solid((a+d)*.5,.17,(c+e)*.5,Math.hypot(d-a,e-c)+.3,.34,.6,Math.atan2(c-e,d-a),{tag:'park',grip:false,roof:false})
-  }
-  park.at(isle.x,isle.z).disc(isle.x,isle.z,isle.r*.8,.5)
+  // The kerb, the bank behind it and the bed are solid in basin.js.
+  const rock = (w, d, r) => park.at(isle.x,isle.z).solid(isle.x,(.5+bed)*.5,isle.z,w,.5-bed,d,0,{tag:'pier',grip:false,roof:false,...r && {r}})
+  rock(isle.r*1.6,isle.r*1.6,isle.r*.8)
+  rock(isle.r*1.9,isle.r*.6)
   s.view(Infinity,b => {
     for (let i = 0; i < steps; i += 2) {
       const [a,c] = rim[i], [d,e] = rim[i+2]

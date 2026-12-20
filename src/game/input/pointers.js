@@ -3,6 +3,7 @@
 // The three action buttons are one cluster under the right thumb, found
 // by feel and slid between without lifting (cluster.js).
 import { land, slide } from './cluster.js'
+import { steady } from './steady.js'
 
 const SLOP = 22
 // How far the swing button has to be thrown to ask for a corner, as a
@@ -27,6 +28,8 @@ export function pointers(on, canvas, state, held, ui, invoke, feel=()=>{}) {
   let backX=0, backY=0
   let locked=false, restore=false, exited=-Infinity, captureStart
   const captured = () => document.pointerLockElement === canvas
+  // What the captured mouse moved, without the odd move no hand made.
+  const hand = steady()
   function lock(event) {
     if (captured() || !canvas.requestPointerLock || state.paused) return
     captureStart = {x:event.clientX, y:event.clientY}
@@ -46,6 +49,7 @@ export function pointers(on, canvas, state, held, ui, invoke, feel=()=>{}) {
     }
   }
   on(document,'pointerlockchange',()=>{
+    hand.reset()
     if (captured()) {
       if (state.paused) return document.exitPointerLock()
       locked = true
@@ -70,8 +74,10 @@ export function pointers(on, canvas, state, held, ui, invoke, feel=()=>{}) {
       if ((origin || center) && Math.hypot(e.movementX,e.movementY) > 4) return
       captureStart = null
     }
-    dx -= e.movementX * .0026
-    dy += e.movementY * .00225
+    const turn = hand.take(e.movementX, e.movementY, e.timeStamp ?? performance.now())
+    if (!turn) return
+    dx -= turn.dx * .0026
+    dy += turn.dy * .00225
   })
   const prevent = e => e.preventDefault()
   canvas.classList.add('play-surface')
@@ -107,12 +113,31 @@ export function pointers(on, canvas, state, held, ui, invoke, feel=()=>{}) {
   },{passive:false})
 
   // The race's arrow to a sphere out of view, when it shows: a target a
-  // thumb can hit, at least 56 pixels each way.
+  // thumb can hit, at least 56 pixels each way. The race on screen, when a
+  // course a player made stands in for the city's.
   function onTip(x,y) {
-    const r = document.querySelector('.ink-route .tip:not(.past)')?.getBoundingClientRect()
+    const r = document.querySelector('.ink-route:not([hidden]) .tip:not(.past)')?.getBoundingClientRect()
     return !!r?.width && Math.abs(x-(r.left+r.right)/2) <= Math.max(r.width,56)/2 &&
       Math.abs(y-(r.top+r.bottom)/2) <= Math.max(r.height,56)/2
   }
+
+  // The corner map, when it shows: a click or tap on it opens the big map.
+  // Its place moves only with the window, so it is measured once a second
+  // at most; a thumb finds it from a little outside its rim.
+  let chart = null
+  function onMap(x,y) {
+    const map = document.querySelector('.ink-route:not([hidden]) .map:not([hidden])')
+    if (!map) return false
+    const now = performance.now()
+    if (chart?.map !== map || now-chart.at > 1000) {
+      const r = map.getBoundingClientRect()
+      chart = {map, at:now, x:(r.left+r.right)/2, y:(r.top+r.bottom)/2, r:r.width/2}
+    }
+    return chart.r > 0 && Math.hypot(x-chart.x,y-chart.y) <= Math.max(chart.r,28)+4
+  }
+  on(canvas,'mousemove',e=>{
+    if (!captured()) canvas.classList.toggle('on-map',!state.paused && onMap(e.clientX,e.clientY))
+  })
 
   // The action buttons as they are drawn just now: each one's role, centre
   // and radius.
@@ -180,7 +205,11 @@ export function pointers(on, canvas, state, held, ui, invoke, feel=()=>{}) {
     const source = { target, id, x:e.clientX, y:e.clientY, ox:e.clientX, oy:e.clientY }
     const action = target.dataset.hold
     if (e.pointerType === 'mouse' && (captured() || action)) return
-    if (action) {
+    if (!action && (touch || e.button === 0) && onMap(source.x,source.y)) {
+      // A press on the corner map: a click or tap opens the big map, and
+      // dragged away it turns the view, as anywhere else.
+      source.role = 'map'
+    } else if (action) {
       if (action === 'grip') {
         if (swing) return
         swing = source
@@ -209,7 +238,7 @@ export function pointers(on, canvas, state, held, ui, invoke, feel=()=>{}) {
     active.set(id,source)
     if (e.isTrusted) target.setPointerCapture(id)
     ui.activity(touch || action ? 'touch' : 'keys')
-    if (e.pointerType === 'mouse' && e.button === 0) lock(e)
+    if (e.pointerType === 'mouse' && e.button === 0 && source.role !== 'map') lock(e)
   }
 
   // A thumb that has stayed where it landed: a tap, so far.
@@ -274,9 +303,12 @@ export function pointers(on, canvas, state, held, ui, invoke, feel=()=>{}) {
       if (to !== on && !(to.role === 'grip' && swing)) return change(p,to)
     }
     if (p === move || p === swing) return stick(p)
-    if (p.role === 'tip') {
+    if (p.role === 'tip' || p.role === 'map') {
       if (pinch || still(p)) return
-      orbit(p)
+      if (e.pointerType === 'mouse') {
+        p.role = 'mouse'
+        canvas.classList.add('looking')
+      } else orbit(p)
     }
     if (p.role === 'orbit' && pinch) {
       const other = p === pinch[0] ? pinch[1] : pinch[0]
@@ -302,7 +334,7 @@ export function pointers(on, canvas, state, held, ui, invoke, feel=()=>{}) {
     } else if (p.role === 'mouse') {
       canvas.classList.remove('looking')
     } else if (p.role === 'orbit') pinch = null
-    else if (p.role !== 'tip') {
+    else if (p.role !== 'tip' && p.role !== 'map') {
       if (p === swing) {
         swing = null
         aimX = aimY = whip = 0
@@ -319,6 +351,7 @@ export function pointers(on, canvas, state, held, ui, invoke, feel=()=>{}) {
     if (!p) return
     release(p)
     if (p.role === 'tip' && e.type === 'pointerup' && still(p)) invoke('face')
+    if (p.role === 'map' && e.type === 'pointerup' && still(p)) invoke('map',e)
   }
   on(canvas,'pointerdown',down)
   on(ui.pad,'pointerdown',down)
@@ -353,7 +386,9 @@ export function pointers(on, canvas, state, held, ui, invoke, feel=()=>{}) {
     const giveX = Math.abs(backX) < .001 ? backX : backX*.3, giveY = Math.abs(backY) < .001 ? backY : backY*.3
     backX -= giveX
     backY -= giveY
-    const delta = { dx:dx+aimed-giveX, dy:dy+tilted-giveY, zoom }
+    // `pointer` is what the pointer itself moved since the last read: all
+    // of a frame's, read on its first tick (camera.js).
+    const delta = { dx:dx+aimed-giveX, dy:dy+tilted-giveY, zoom, pointer:{dx,dy} }
     if (captured()) delta.locked = true
     dx = dy = zoom = 0
     return delta
@@ -362,6 +397,7 @@ export function pointers(on, canvas, state, held, ui, invoke, feel=()=>{}) {
     for (const p of active.values()) release(p)
     dx = dy = zoom = backX = backY = 0
     spill.length = 0
+    hand.reset()
   }
   return {
     look, reset, get x(){return x}, get y(){return y}, get run(){return run}, get whip(){return whip},

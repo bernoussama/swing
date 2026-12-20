@@ -199,21 +199,30 @@ void main(){
   // Work out where the screens can print before paying for them: the
   // turn of a round form, a cast shadow and the rim of a lamp's pool.
   // Most of a picture is none of these.
+  // Where no screen is printed at all (tone, the same for the whole picture)
+  // none of it is worked out.
   vec3 mesh=vec3(1.,1.,.01);
-  float printed=(tone.x+tone.y)*(1.-smoothstep(260.,520.,dist))*smoothstep(.07,.3,abs(dot(N,eye)));
-  vec2 pageStep=fwidth(page);
-  vec3 turnOfForm=fwidth(N);
-  float curved=smoothstep(.0008,.006,turnOfForm.x+turnOfForm.y+turnOfForm.z);
-  float graze=curved*shadow*smoothstep(-.12,.02,sunDot)*(1.-smoothstep(.0,.6,sunDot));
-  graze*=(1.-night)*(1.-.8*glass)*subtle;
-  float fallen=solid*(1.-shadow)*(1.-night);
-  float hatching=fallen*subtle*(1.-.7*glass)*(1.-smoothstep(70.,190.,dist));
+  bool screens=tone.x+tone.y>0.;
+  float printed=0.,graze=0.,hatching=0.;
+  vec2 pageStep=vec2(0.);
+  if(screens){
+    printed=(tone.x+tone.y)*(1.-smoothstep(260.,520.,dist))*smoothstep(.07,.3,abs(dot(N,eye)));
+    pageStep=fwidth(page);
+    vec3 turnOfForm=fwidth(N);
+    float curved=smoothstep(.0008,.006,turnOfForm.x+turnOfForm.y+turnOfForm.z);
+    graze=curved*shadow*smoothstep(-.12,.02,sunDot)*(1.-smoothstep(.0,.6,sunDot));
+    graze*=(1.-night)*(1.-.8*glass)*subtle;
+    float fallen=solid*(1.-shadow)*(1.-night);
+    hatching=fallen*subtle*(1.-.7*glass)*(1.-smoothstep(70.,190.,dist));
+  }
   vec3 lampPool=vec3(0.);
   float poolRim=0.;
   if(lightCount>0 && dist<50.){
     lampPool=lamplight(p,n,eye,base,spec)*(.49+.69*night)*(1.-smoothstep(30.,50.,dist));
-    float pool=gray(lampPool);
-    poolRim=smoothstep(.003,.02,pool)*(1.-smoothstep(.04,.26,pool));
+    if(screens){
+      float pool=gray(lampPool);
+      poolRim=smoothstep(.003,.02,pool)*(1.-smoothstep(.04,.26,pool));
+    }
   }
   if(printed*(tone.x*(graze+poolRim)+tone.y*hatching)>.004)mesh=halftone(page,pageStep,dist);
   if(grade.x>.001){
@@ -290,16 +299,20 @@ void main(){
   // high windows on the opposite side of the avenue.
   vec3 rooftops=air(max(lit,vec3(.002)),p);
   float neighborhood=paint*smoothstep(112.,313.,cameraPosition.y)*smoothstep(286.,732.,dist);
-  float shadeLift=1.-smoothstep(86.,206.,p.y);
-  float blueShift=neighborhood*shadeLift*(smoothstep(-292.,-138.,p.z));
-  float warmth=smoothstep(.26,.79,.38+(vTint.r-vTint.b)*1.41+dot(n,sun)*.28);
-  vec3 burnt=mix(vec3(.062,.039,.082),vec3(.321,.066,.024),warmth);
-  vec3 tone=rooftops*mix(vec3(.82,.645,.71),vec3(.79,.574,.664),warmth);
-  tone+=burnt*(1.-night)*(.06+.29*max(0.,n.y)+.27*warmth);
-  vec3 result=mix(rooftops,tone,.15*blueShift*(1.-night));
-  float story=smoothstep(54.,161.,p.y);
-  float rake=smoothstep(.216,.927,dot(n,sun));
-  result+=neighborhood*(1.-night)*rake*story*vec3(.125,.027,.014);
-  result+=neighborhood*night*vec3(.003,.004,.014);
+  // Only from high up, and far off.
+  vec3 result=rooftops;
+  if(neighborhood>0.){
+    float shadeLift=1.-smoothstep(86.,206.,p.y);
+    float blueShift=neighborhood*shadeLift*(smoothstep(-292.,-138.,p.z));
+    float warmth=smoothstep(.26,.79,.38+(vTint.r-vTint.b)*1.41+dot(n,sun)*.28);
+    vec3 burnt=mix(vec3(.062,.039,.082),vec3(.321,.066,.024),warmth);
+    vec3 tone=rooftops*mix(vec3(.82,.645,.71),vec3(.79,.574,.664),warmth);
+    tone+=burnt*(1.-night)*(.06+.29*max(0.,n.y)+.27*warmth);
+    result=mix(rooftops,tone,.15*blueShift*(1.-night));
+    float story=smoothstep(54.,161.,p.y);
+    float rake=smoothstep(.216,.927,dot(n,sun));
+    result+=neighborhood*(1.-night)*rake*story*vec3(.125,.027,.014);
+    result+=neighborhood*night*vec3(.003,.004,.014);
+  }
   gl_FragColor=vec4(result,alpha);
 }

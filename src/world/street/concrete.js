@@ -1,4 +1,4 @@
-import { Box3, CanvasTexture, DynamicDrawUsage, FrontSide, Frustum, InstancedBufferAttribute, InstancedMesh, Matrix4, Vector3 } from 'three'
+import { Box3, CanvasTexture, DoubleSide, DynamicDrawUsage, FrontSide, Frustum, InstancedBufferAttribute, InstancedMesh, Matrix4, Vector3 } from 'three'
 import { ranges } from '../ranges.js'
 import { Batch, rng } from '../batch.js'
 import { grid, treePits, walkY } from './map.js'
@@ -11,7 +11,7 @@ function tile(i, width = 1, height = 1, dy = 0) {
   return (s,t) => [u+s*w, v-t*h]
 }
 
-function pavingAtlas(low,crossing) {
+export function pavingAtlas(low,crossing) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = low ? 1024 : 2048
   let g = canvas.getContext('2d',{willReadFrequently:true})
@@ -883,10 +883,10 @@ const landings=[[-676,-638],[-375,-281],[-34,4],[184,220],[502,558],[746,774]]
 const ladders=[-871,-757,-561,-422,-204,-111,59,141,299,415,614,831,922]
 const gaps=[...landings,...ladders.map(x=>[x-.71,x+.71])].sort((a,b)=>a[0]-b[0])
 const quaySeats={'-342':-388,'-319':-261,'-301':-253,'-31':-42.5,4:13.5,201:227,528:564}
-function guardRuns(left,right,crossing) {
+function guardRuns(left,right,crossing,breaks=gaps) {
   if(!crossing)return [[left,right]]
   const runs=[]
-  for(const [start,end] of gaps) {
+  for(const [start,end] of breaks) {
     if(end<left||start>right)continue
     if(start>left)runs.push([left,start-.12])
     left=end+.12
@@ -903,14 +903,45 @@ function lampPosition(slot,crossing) {
 }
 const nearestLamp=(x,crossing)=>lampPosition(lampStart+lampStep*Math.round((x-lampStart)/lampStep),crossing)
 const lampColor=x=>x<-418 ? 0xffad7d : x>442 ? 0xabe9df : 0xffd092
+const seatSites=[-950,-905,-901,-877,-847,-815,-742,-697,-621,-618,-577,-516,-494,-460,-455,
+  -391,-342,-319,-301,-245,-199,-132,-98,-68,-39,-31,4,17,26,69,96,154,201,244,304,321,352,397,
+  478,485,492,528,597,624,656,660,725,792,808,844,881,899,902,953]
+
+// The river walk is laid in straight runs. Each is drawn in the frame of
+// the city's own quay: x along the shore, the water's edge at z -135 and
+// the land toward +z; another map turns a run into its place. A run:
+//   left, right       its ends along x
+//   avenues           where streets reach it (crossings, kerb cuts, bollards)
+//   pits              the tree pits in the walk's inner pour, by x
+//   breaks            [from, to] mouths kept clear of railing and coping
+//   lampStart, lampStep, lamp(slot)  the lantern at each slot (Infinity: none)
+//   nearest(x)        the lantern lighting a point of the walk
+//   color(x)          a lantern's glass
+//   ladders, gauges   x of each
+//   seats             [x, site] of each bench (the site picks its keepsakes)
+//   viewers           [x, yaw] of each coin viewer
+//   paved             false: only the quay wall and coping (default true)
+//   band              metres of pavement behind the walk to a kerb, with
+//                     bollards along it (default 0)
+// riverRun: the city's own, its one run along z -129.
+export function riverRun({left,right,avenues},crossing,pits=[]) {
+  return {left,right,avenues,breaks:gaps,lampStart,lampStep,color:lampColor,
+    pits:pits.filter(p=>p[1]===-129).map(p=>p[0]).sort((u,v)=>u-v),
+    lamp:slot=>lampPosition(slot,crossing),
+    nearest:x=>nearestLamp(x,crossing),
+    ladders:crossing?ladders:[],
+    gauges:crossing?[-680,-277,6,222,500,777]:[],
+    seats:seatSites.map(site=>[crossing?quaySeats[site]??site:site,site]),
+    viewers:[[-813,-.21],[-623,.31],[crossing?-276:-286,-.51],[-135,-.2],[8,.29],[238,-.32],[648,.31],[891,.2]]}
+}
 
 
 // Pale coping, a narrow drip groove and a dark underside. The cap stops
 // at a landing, never projecting through the deck or across the steps.
-function coping(b,left,right,spans) {
+function coping(b,left,right,spans,breaks) {
   const top={kind:'stone',color:0xfff5de}
   const shade={kind:'stone',color:0x544655}
-  for(const [a,c] of guardRuns(left,right,true)) {
+  for(const [a,c] of guardRuns(left,right,true,breaks)) {
     const count=Math.ceil((c-a)/8),step=(c-a)/count
     let section=a
     for(let j=0;j<count;j++) {
@@ -948,8 +979,10 @@ function gauge(b,x) {
   for(const y of [.484,1.46,2.46,3.45])line(.063,.099,y,.036,0x3e3443,2)
 }
 
-function promenade(ctx,b,random,area,pits,spans) {
-  const {left,right,avenues}=area
+function promenade(ctx,b,random,run,spans) {
+  const {left,right,avenues,pits,nearest,band=0}=run
+  // paved: false keeps only the quay wall and its coping.
+  const paved=run.paved!==false
   const section=(a,c,z,d)=>{
     const box=bounds((a+c)*.5,z,(c-a)*.5,d)
     box.min.y=ctx.crossing?-25:walkY-4
@@ -957,28 +990,36 @@ function promenade(ctx,b,random,area,pits,spans) {
   }
   b.push(0,walkY,-130)
   let a=left
-  for(const x of avenues) {
-    for(const offset of [-12.25,12.25]) {
-      const u=x+offset
-      pour(b,random,a,u-1.25,2,true)
-      straight(b,a,u-1.25)
-      crossing(b,u,paint)
-      apron(b,u)
-      section(a,u+1.25,-127,1.1)
-      a=u+1.25
+  if(paved) {
+    for(const x of avenues) {
+      for(const offset of [-12.25,12.25]) {
+        const u=x+offset
+        pour(b,random,a,u-1.25,2,true)
+        straight(b,a,u-1.25)
+        crossing(b,u,paint)
+        apron(b,u)
+        section(a,u+1.25,-127,1.1)
+        a=u+1.25
+      }
     }
+    pour(b,random,a,right,2,true)
+    if(band) {
+      // More pavement behind the walk, band metres deep, to its own kerb.
+      for(let z=4;z<4+band;z+=2)pour(b,random,a,right,z,false)
+      b.push(0,0,band)
+      straight(b,a,right)
+      b.pop()
+    } else straight(b,a,right)
+    section(a,right,-127,1.1)
+    pour(b,random,left,right,0,false,pits)
+    section(left,right,-129,1.1)
   }
-  pour(b,random,a,right,2,true)
-  straight(b,a,right)
-  section(a,right,-127,1.1)
-  pour(b,random,left,right,0,false,pits.filter(p=>p[1]===-129).map(p=>p[0]).sort((u,v)=>u-v))
-  section(left,right,-129,1.1)
   a=left
   for(let x=left;x<right;x+=8){
     const end=Math.min(x+8,right)
     // Extra vertices only under the lanterns, retaining the brick bonds.
-    const step=Math.abs(nearestLamp(x+4,ctx.crossing)-x-4)<=4?2:8
-    for(let u=x;u<end;u+=step){
+    const step=Math.abs(nearest(x+4)-x-4)<=4?2:8
+    if(paved)for(let u=x;u<end;u+=step){
       const v=Math.min(u+step,end), span=(v-u)/8,start=(u-x)/8
       quad(b,u,v,-2,0,brick,stone,span,start)
       quad(b,u,v,-4,-2,brick,stone,span,start)
@@ -994,8 +1035,8 @@ function promenade(ctx,b,random,area,pits,spans) {
     }
   }
   if(ctx.crossing) {
-    coping(b,left,right,spans)
-    for(const x of [-680,-277,6,222,500,777]){
+    coping(b,left,right,spans,run.breaks)
+    for(const x of run.gauges){
       if(x<left||x>right)continue
       gauge(b,x)
       const box=bounds(x,-135,.18,.1)
@@ -1004,23 +1045,25 @@ function promenade(ctx,b,random,area,pits,spans) {
     }
   }
   b.pop()
-  ctx.solid((left+right)*.5,walkY-.1,-130.5,right-left,.2,9,{grip:false,tag:'sidewalk'})
+  if(paved)ctx.solid((left+right)*.5,walkY-.1,-130.5,right-left,.2,9,{grip:false,tag:'sidewalk'})
+  if(paved&&band)ctx.solid((left+right)*.5,walkY-.1,-126+band*.5,right-left,.2,band,{grip:false,tag:'sidewalk'})
   if(ctx.crossing)ctx.solid((left+right)*.5,-22.1,-134.475,right-left,5.8,1.05,{grip:true,tag:'pier'})
 }
 
-function lamplight(mesh,crossing) {
-  const {position,normal,color,surface}=mesh.geometry.attributes
+// The run's geometry still in the quay's frame (see riverRun).
+export function lamplight(geometry,{nearest,color:glass,band}) {
+  const {position,normal,color,surface}=geometry.attributes
   // The promenade is the first part of the batch. Negative glow keeps
   // the brick warm after dark, without competing with the sunset.
   for(let i=0;i<position.count;i++) {
     const x=position.getX(i),z=position.getZ(i)
-    if(z>-125)break
+    if(z>-125&&!band)break
     if(normal.getY(i)<.95||z>-130)continue
-    const r=(x-nearestLamp(x,crossing))**2/14+(z+134.12)**2/13
+    const r=(x-nearest(x))**2/14+(z+134.12)**2/13
     if(r>=1)continue
-    const light=(1-r)**2
-    if(x>442)color.setXYZ(i,1-.43*light,1,1-.07*light)
-    else color.setXYZ(i,1,1-(x<-418?.27:.12)*light,1-.48*light)
+    const light=(1-r)**2,tint=glass(x)
+    if(tint===0xabe9df)color.setXYZ(i,1-.43*light,1,1-.07*light)
+    else color.setXYZ(i,1,1-(tint===0xffad7d?.27:.12)*light,1-.48*light)
     surface.setY(i,-.53*light)
   }
 }
@@ -1145,9 +1188,9 @@ function bench(b,x,site) {
   b.pop()
 }
 
-function lantern(b,x) {
+function lantern(b,x,color) {
   b.push(x,0,-134.12)
-  const glass={kind:'light',color:lampColor(x),glow:1.53}
+  const glass={kind:'light',color,glow:1.53}
   b.rod([0,0,0],[0,.65,0],.173,blue,6,.128,false)
   b.rod([0,.64,0],[0,.74,0],.145,bronze,6,.078,false)
   b.rod([0,.735,0],[0,3.78,0],.081,iron,6,.059,false)
@@ -1242,15 +1285,16 @@ function ladder(ctx,b,x) {
   b.pop()
 }
 
-function esplanade(ctx,map,{left,right,avenues}){
-  const b=new Batch(),rails=new Batch(), spans=[]
+// Long rails crossing the camera plane lose depth precision. Split at
+// every eighth post and keep the gold inlay continuous around the joins.
+const profile=[[-.058,1.058],[.058,1.058],[.058,1.14],[.043,1.154],[-.043,1.154],[-.058,1.14]]
+
+function fittings(ctx,b,rails,run,spans){
+  const {left,right,avenues}=run
   b.push(0,walkY,0)
   const z=-134.68
   const uv=[balusters(0,1),balusters(1,1),balusters(1,0),balusters(0,0)]
-  // Long rails crossing the camera plane lose depth precision. Split at
-  // every eighth post and keep the gold inlay continuous around the joins.
-  const profile=[[-.058,1.058],[.058,1.058],[.058,1.14],[.043,1.154],[-.043,1.154],[-.058,1.14]]
-  for(const [start,stop] of guardRuns(left,right,ctx.crossing)) {
+  for(const [start,stop] of guardRuns(left,right,ctx.crossing,run.breaks)) {
     const count=Math.ceil((stop-start)/4)
     const step=(stop-start)/count
     ctx.box((start+stop)*.5,walkY+.575,z,stop-start,1.15,.144)
@@ -1273,35 +1317,33 @@ function esplanade(ctx,map,{left,right,avenues}){
         [x+step,walkY+1.122,z],[x,walkY+1.122,z],{kind:'iron',color:0xffffff},uv)
     }
   }
-  if(ctx.crossing)for(const x of ladders) {
+  for(const x of run.ladders) {
     if(x<left||x>right)continue
     ladder(ctx,b,x)
     const box=bounds(x,-134.9,.71,.4,1.1)
     box.min.y=walkY-3.95
     spans.push({end:b.indexCount,bounds:box,range:147})
   }
-  const start=lampStart+Math.ceil((left-lampStart)/lampStep)*lampStep
+  const {lampStart:first,lampStep:step}=run
+  const start=first+Math.ceil((left-first)/step)*step
   const lamps=ctx.lanterns??=[]
-  for(let slot=start;slot<=right;slot+=lampStep) {
-    const x=lampPosition(slot,ctx.crossing)
+  for(let slot=start;slot<=right;slot+=step) {
+    const x=run.lamp(slot)
     if(!Number.isFinite(x))continue
-    lantern(b,x)
-    lamps.push([x,walkY+4.107,-134.12,lampColor(x)])
+    lantern(b,x,run.color(x))
+    lamps.push([x,walkY+4.107,-134.12,run.color(x)])
     spans.push({end:b.indexCount,bounds:bounds(x,-134.12,.38,.38,4.5),range:ctx.borough?395:0})
     ctx.disc(x,walkY+2.2,-134.12,.17,4.4)
     ctx.contact(x,walkY,-134.12,.58,.51,.54)
   }
-  for(const site of [-950,-905,-901,-877,-847,-815,-742,-697,-621,-618,-577,-516,-494,-460,-455,
-    -391,-342,-319,-301,-245,-199,-132,-98,-68,-39,-31,4,17,26,69,96,154,201,244,304,321,352,397,
-    478,485,492,528,597,624,656,660,725,792,808,844,881,899,902,953]) {
-    const x=ctx.crossing?quaySeats[site]??site:site
+  for(const [x,site] of run.seats) {
     if(x<left||x>right)continue
     bench(b,x,site)
     spans.push({end:b.indexCount,bounds:bounds(x,-133.11,1.06,.51,1),range:202})
     ctx.box(x,walkY+.455,-133.11,2,.91,.63)
     ctx.contact(x,walkY,-133.13,1.39,.57,.7)
   }
-  for(const [x,yaw] of [[-813,-.21],[-623,.31],[ctx.crossing?-276:-286,-.51],[-135,-.2],[8,.29],[238,-.32],[648,.31],[891,.2]]) {
+  for(const [x,yaw] of run.viewers) {
     if(x<left||x>right)continue
     viewer(b,x,yaw)
     spans.push({end:b.indexCount,bounds:bounds(x,-133.97,.38,.38,1.73),range:113})
@@ -1309,21 +1351,50 @@ function esplanade(ctx,map,{left,right,avenues}){
     ctx.contact(x,walkY,-133.97,.51,.59,.69)
   }
   // Guard the brick walk from turning vehicles, keeping each cut clear.
-  for(const center of avenues) {
-    for(const offset of [-8,-3,3,8]) {
-      const x=center+offset
-      b.rod([x,0,-127.33],[x,.67,-127.33],.146,blue,6,.117,false)
-      b.rod([x,.665,-127.33],[x,.729,-127.33],.12,bronze,6,.12,false)
-      b.rod([x,.724,-127.33],[x,.821,-127.33],.123,iron,6,0,false)
-      spans.push({end:b.indexCount,bounds:bounds(x,-127.33,.19,.19,.9),range:173})
-      ctx.disc(x,walkY+.41,-127.33,.143,.82)
-      ctx.contact(x,walkY,-127.33,.4,.41,.65)
-    }
+  const bollard=(x,z)=>{
+    b.rod([x,0,z],[x,.67,z],.146,blue,6,.117,false)
+    b.rod([x,.665,z],[x,.729,z],.12,bronze,6,.12,false)
+    b.rod([x,.724,z],[x,.821,z],.123,iron,6,0,false)
+    spans.push({end:b.indexCount,bounds:bounds(x,z,.19,.19,.9),range:173})
+    ctx.disc(x,walkY+.41,z,.143,.82)
+    ctx.contact(x,walkY,z,.4,.41,.65)
   }
+  for(const center of avenues) {
+    for(const offset of [-8,-3,3,8])bollard(center+offset,-127.33)
+  }
+  // And the paving behind the walk (band) along its kerb.
+  if(run.band)for(let x=left+3;x<right-1;x+=9)bollard(x,-126+run.band-.6)
   b.pop()
+}
+
+function esplanade(ctx,map,runs){
+  const b=new Batch(),rails=new Batch(), spans=[]
+  for(const run of runs)fittings(ctx,b,rails,run,spans)
   const guard=rails.build(ctx,{name:'Esplanade • Iron tracery',map,alphaTest:.28,shadow:false})
   const fixtures=b.build(ctx,{name:'Esplanade • Watch lights'})
   return [guard,clip(fixtures,spans)]
+}
+
+// One run of the river walk (see riverRun) as concrete() lays the city's:
+// the walk in the paving atlas, the railing's tracery cut from it, and the
+// fittings. Still in the quay's frame: lamplight() the walk, then turn
+// all three into place. ctx takes the run's colliders as the city's does.
+export function riverWalk(ctx,run,random=rng(1904)) {
+  const walk=new Batch(),fixtures=new Batch(),rails=new Batch(),spans=[]
+  promenade(ctx,walk,random,run,spans)
+  fittings(ctx,fixtures,rails,run,spans)
+  return {walk,fixtures,rails}
+}
+
+// The three materials of the river walk, as the city's are made (more:
+// another map's own options, its air).
+export function walkMaterials(ctx,map,more={}) {
+  const make=options=>ctx.material({opacity:1,transparent:false,depthWrite:true,...options,...more})
+  return {
+    walk:make({name:'Concrete • Curbs and crossings',map,shadow:false,side:FrontSide,alphaTest:0}),
+    rails:make({name:'Esplanade • Iron tracery',map,shadow:false,side:DoubleSide,alphaTest:.28}),
+    fixtures:make({name:'Esplanade • Watch lights',side:DoubleSide,alphaTest:.42})
+  }
 }
 
 function bounds(x,z,w,d,h=.13) {
@@ -1443,7 +1514,7 @@ function instances(ctx,geo,material,name,count,variant=false) {
 // Negative UVs mark individual flags in the shared form. Swap their
 // atlas samples at the vertex so cellar doors, chalk and meter plates
 // can appear independently of the five concrete pours on each course.
-const patterns=`
+export const patterns=`
   float ratio=length(instanceMatrix[0].xz);
   // Stretch the long pour but retain the ramp width and corner radius.
   if(abs(position.x)>=27.5)wp.xz+=instanceMatrix[0].xz*((1.-ratio)/ratio)*sign(position.x)*(abs(position.x)-28.);
@@ -1472,7 +1543,7 @@ const patterns=`
     vUv+=vec2((mod(pick,2.)-mod(page,2.))*.5,(floor(page*.5)-floor(pick*.5))*.125);
   }`
 
-function form() {
+export function form() {
   const b=new Batch()
   const slot=i=>(s,t)=>[-2*i-.5-s,t]
   const random=rng(98755)
@@ -1495,21 +1566,38 @@ function form() {
   return geo
 }
 
-function layOut(edge,box,custom) {
-  const {k,j,x,z,length,yaw,cafe,works,shelter,face}=edge
-  const random=rng(11437+k*35357+j*461+face.charCodeAt(0)*93313)
-  const area=districtName(k,j)
+// A face's paving: the shared form stretched along it, its tone and the
+// flags and castings it shows (pattern). Another map's face carries its
+// own address ({seed, area}: no entrance, forecourt or chalk from the
+// k/j table).
+export function layOut(edge,box,custom) {
+  const {k,j,x,z,length,yaw,cafe,works,shelter,face,address}=edge
+  const random=rng(address?address.seed:11437+k*35357+j*461+face.charCodeAt(0)*93313)
+  const area=address?address.area:districtName(k,j)
   const tone=edge.outer?districts[area].tone:[1,1,1]
   const value=.94+.06*random()
   const cellar=!cafe&&random()<(area==='docks'?.61:.24)
   const slot=works||random()<.13?63:cellar?random()<.55?20:21:Math.floor(random()*20)
   const cap=works||shelter||random()<.18?62:24+Math.floor(random()*20)
   const other=cap!==62&&!edge.trees.some(x=>Math.abs(x+17)<2)&&random()<.27?62:24+Math.floor(random()*20)
-  const chalk=(!works&&!cafe&&!shelter&&j>7&&(k<-2||k>4)&&random()<.115)
+  const chalk=(!address&&!works&&!cafe&&!shelter&&j>7&&(k<-2||k>4)&&random()<.115)
   const pair=chalk?60:Math.floor(random()*10)*2
   const matrix=new Matrix4().makeRotationY(yaw).scale(new Vector3(length/56,1,1)).setPosition(x,walkY,z)
   return {box,matrix:matrix.elements,tone:tone.map(c=>c*value),
     pattern:[custom?(custom===paint?-1:-2):slot,cap,pair,other*8+Math.floor(random()*5)]}
+}
+
+// The distant walk: two plain courses in place of the form.
+export function overview() {
+  const b=new Batch()
+  // Pick neutral panels so the LOD never magnifies a stain or a utility cut.
+  const neutral=i=>{
+    const slab=tile(i,4)
+    return (s,t)=>{const [u,v]=slab(s,t);return [u+2,v]}
+  }
+  quad(b,-28,30,0,2,neutral(4))
+  quad(b,-30,32,2,4,neutral(28))
+  return b.geometry()
 }
 
 function streetForms(ctx,map,sites) {
@@ -1517,15 +1605,7 @@ function streetForms(ctx,map,sites) {
   // A face's farthest corner is less than 48 m from its block centre.
   const capacity=4*Math.ceil(2*(detailRange+48)/74)**2
   const near=instances(ctx,form(),material,'Concrete • Borough crossings',capacity,true)
-  const overview=new Batch()
-  // Pick neutral panels so the LOD never magnifies a stain or a utility cut.
-  const neutral=i=>{
-    const slab=tile(i,4)
-    return (s,t)=>{const [u,v]=slab(s,t);return [u+2,v]}
-  }
-  quad(overview,-28,30,0,2,neutral(4))
-  quad(overview,-30,32,2,4,neutral(28))
-  const far=instances(ctx,overview.geometry(),material,'Concrete • Distant walks',sites.length,true)
+  const far=instances(ctx,overview(),material,'Concrete • Distant walks',sites.length,true)
   const groups=ranges(sites,12,(box,site)=>box.union(site.box))
   return (view,eye)=>{
     for(const group of groups) {
@@ -1546,8 +1626,8 @@ export function concrete(ctx,edges) {
   const random=rng(677)
   const map=pavingAtlas(ctx.low,ctx.crossing), b=new Batch()
   const area=grid(ctx.borough), pits=treePits(ctx.borough)
-  const streetSpans=[],sites=[]
-  promenade(ctx,b,rng(1904),area,pits,streetSpans)
+  const streetSpans=[],sites=[], run=riverRun(area,ctx.crossing,pits)
+  promenade(ctx,b,rng(1904),run,streetSpans)
   const quay=bounds((area.left+area.right)*.5,-130.5,(area.right-area.left)*.5+1,4.65)
   quay.min.y=walkY-4
   quay.max.y=walkY+4.5
@@ -1586,10 +1666,10 @@ export function concrete(ctx,edges) {
     b.pop()
   }
   const walk=b.build(ctx,{name:'Concrete • Curbs and crossings',map,shadow:false,side:FrontSide,alphaTest:0})
-  lamplight(walk,ctx.crossing)
+  lamplight(walk.geometry,run)
   const showPits=treeFrames(ctx,map,pits)
   const showForms=ctx.borough?streetForms(ctx,map,sites):null
-  const [guard,showQuay]=esplanade(ctx,map,area)
+  const [guard,showQuay]=esplanade(ctx,map,[run])
   const showWalk=clip(walk,streetSpans)
   const view=new Frustum(), vp=new Matrix4()
   ctx.tick((t,dt,camera)=>{

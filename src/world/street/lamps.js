@@ -460,7 +460,7 @@ function cobra(b,detail) {
 // Profile offsets for rigid components are restored in the vertex stage.
 const hook={reach:3.92,y:8.53}
 const span={reach:7.12,y:5.59}
-function lamp(b,detail,far) {
+export function lamp(b,detail,far) {
   const x=-hook.reach,y=hook.y,drop=2.13,shoulder=y-drop
   mast(b,detail,shoulder)
   sweep(b,far,[
@@ -516,7 +516,7 @@ function signalHead(b,detail) {
   }
 }
 
-function signal(b,detail,far) {
+export function signal(b,detail,far) {
   const y=span.y
   const top=y+.784,foot=top-1.23
   mast(b,detail,top+.204)
@@ -869,6 +869,71 @@ function drawList(ctx,cells,models) {
   })
 }
 
+// Where the lamps stand along the pavements' edges (street/map.js
+// sidewalks(): a face's middle, its yaw out to the street and its lamps,
+// metres along it), with their reach, height and paint: plain data, drawn
+// by lamps(). pick(edge): the stream an edge's lamps draw from, in edge
+// order. Another map's faces may stand at any angle (axis false) and its
+// pavement be narrower (kerb: metres out from the face, or a function of
+// the face); avenue tells its avenues' faces, zone a face's district
+// finish.
+export function lampPosts(edges,pick,{axis=true,kerb=3.4,
+  avenue=e=>e.face==='E'||e.face==='W',zone:zoneOf=district}={}) {
+  const posts=[]
+  for(const e of edges) {
+    const dx=axis?Math.round(Math.sin(e.yaw)):Math.sin(e.yaw),dz=axis?Math.round(Math.cos(e.yaw)):Math.cos(e.yaw)
+    const el=axis && (e.z===-55 || e.z===-29)
+    const wide=avenue(e)
+    const yaw=e.yaw+pi/2
+    const zone=zoneOf(e.k,e.j,e.borough)
+    const r=pick(e), out=typeof kerb==='function'?kerb(e):kerb
+    for(const along of e.lamps) {
+      const x=e.x+along*dz+out*dx,z=e.z-along*dx+out*dz
+      const reach=el?2.69:wide?3.92:3.21
+      const y=(el?6.75:wide?8.53:7.75)+.15*Math.sin(e.x*11+e.z*.27)
+      const cold=r()<(zone?.[4] ?? (el ? .68 : wide ? .11 : .22))
+      const color=zone ? zone[cold?3:2] :
+        cold ? (el?0xb0daff:0xcddfff) : (r()>.67?0xffba70:0xffcf8b)
+      const metal=zone ? zone[r()>.48?0:1] : r()>.48?0x7d818c:0x617080
+      const curve=el?0:zone?.[5]??0
+      const h=y-(el?1.04:wide?2.13:1.75)
+      const regulation=r()<.31, wear=r()
+      posts.push({x,z,yaw,h,reach,y,metal,color,curve,zone,regulation,wear,
+        light:[x+(reach+.106)*dx,walkY+(y-.151),z+(reach+.106)*dz]})
+    }
+  }
+  return posts
+}
+
+// The four signal heads at one of today's crossings: looking into the
+// lens, the curb is on the right; each head hangs beyond the intersection
+// over the approaching lanes. dx, dz: the way a head faces.
+export function signalHeads(sx,sz,j,extension) {
+  const el=sz===-42
+  const row=grid(true).avenues.indexOf(sx)
+  return [[1,0],[0,1],[-1,0],[0,-1]].map(([dx,dz])=>{
+    const x=sx+10.2*(dz-dx),z=sz-(halfRoad(sz)+1.2)*(dx+dz)
+    return {x,z,dx,dz,reach:dz?7.12:el?7.8:5.38,y:el?5.17:5.59,along:!!dz,
+      zone:district(Math.round((x-12)/82),Math.round((z+2)/74),extension),
+      row:dz?avenueNames.length+j:row}
+  })
+}
+
+// The signal posts at crossings ({x,z,r,heads}: the crossing, its stream
+// and its heads, as signalHeads() lays them), with their paint and the
+// phase each head keeps: plain data, drawn by lamps().
+export function signalPosts(junctions) {
+  const posts=[]
+  for(const {x:sx,z:sz,r,heads} of junctions) for(const h of heads) {
+    const {x,z,dx,dz,reach,y,zone}=h
+    const metal=zone?zone[r()<.62?0:1]:r()<.62?0x808591:0x686f7c
+    const wear=r()
+    posts.push({...h,yaw:Math.atan2(dx,dz),metal,wear,offset:h.offset??phase(sx,sz,h.along),
+      light:[x-dz*reach+dx*.158,walkY+y,z+dx*reach+dz*.158]})
+  }
+  return posts
+}
+
 export function lamps(ctx,edges,lights) {
   const {avenues,crossings}=grid(ctx.borough), core=grid(false)
   const random=rng(5421),outer=rng(39811),beyond=rng(83911)
@@ -904,46 +969,24 @@ export function lamps(ctx,edges,lights) {
     ctx.contact(x,walkY,z,.68,.64,.64)
     return p
   }
-  function posts(e,r) {
-    const dx=Math.round(Math.sin(e.yaw)),dz=Math.round(Math.cos(e.yaw))
-    const el=e.z===-55 || e.z===-29
-    const avenue=e.face==='E'||e.face==='W'
-    const yaw=e.yaw+pi/2
-    const zone=district(e.k,e.j,e.borough)
-    for(const along of e.lamps) {
-      const x=e.x+along*dz+3.4*dx,z=e.z-along*dx+3.4*dz
-      const reach=el?2.69:avenue?3.92:3.21
-      const y=(el?6.75:avenue?8.53:7.75)+.15*Math.sin(e.x*11+e.z*.27)
-      const cold=r()<(zone?.[4] ?? (el ? .68 : avenue ? .11 : .22))
-      const color=zone ? zone[cold?3:2] :
-        cold ? (el?0xb0daff:0xcddfff) : (r()>.67?0xffba70:0xffcf8b)
-      const metal=zone ? zone[r()>.48?0:1] : r()>.48?0x7d818c:0x617080
-      const curve=el?0:zone?.[5]??0
-      const p=add(x,z,yaw,y-(el?1.04:avenue?2.13:1.75),lanterns,reach,y,metal,color,curve)
-      p.zone=zone
-      p.regulation=r()<.31
-      p.wear=r()
-      lights.lamp(x+(reach+.106)*dx,walkY+(y-.151),z+(reach+.106)*dz,color)
+  function posts(list,pick) {
+    for(const q of lampPosts(list,pick)) {
+      const p=add(q.x,q.z,q.yaw,q.h,lanterns,q.reach,q.y,q.metal,q.color,q.curve)
+      p.zone=q.zone
+      p.regulation=q.regulation
+      p.wear=q.wear
+      lights.lamp(...q.light,q.color)
     }
   }
-  for(const e of edges) if(!e.mills) posts(e,e.borough?beyond:e.outer?outer:random)
+  posts(edges.filter(e=>!e.mills),e=>e.borough?beyond:e.outer?outer:random)
   function junction(sx,sz,j,r,extension) {
-    const el=sz===-42
-    const row=grid(true).avenues.indexOf(sx)
-    for(const [dx,dz] of [[1,0],[0,1],[-1,0],[0,-1]]) {
-      // Looking into the lens, the curb is on the right. Each head
-      // hangs beyond the intersection over the approaching lanes.
-      const x=sx+10.2*(dz-dx),z=sz-(halfRoad(sz)+1.2)*(dx+dz)
-      const reach=dz?7.12:el?7.8:5.38
-      const yaw=Math.atan2(dx,dz),y=el?5.17:5.59
-      const zone=district(Math.round((x-12)/82),Math.round((z+2)/74),extension)
-      const metal=zone?zone[r()<.62?0:1]:r()<.62?0x808591:0x686f7c
-      const p=add(x,z,yaw,y+.988,signals,reach,y,metal,0xffffff)
-      p.zone=zone
-      p.row=dz?avenueNames.length+j:row
-      p.offset=phase(sx,sz,!!dz)
-      p.wear=r()
-      lights.signal(x-dz*reach+dx*.158,walkY+y,z+dx*reach+dz*.158,dx,dz,sx,sz)
+    for(const q of signalPosts([{x:sx,z:sz,r,heads:signalHeads(sx,sz,j,extension)}])) {
+      const p=add(q.x,q.z,q.yaw,q.y+.988,signals,q.reach,q.y,q.metal,0xffffff)
+      p.zone=q.zone
+      p.row=q.row
+      p.offset=q.offset
+      p.wear=q.wear
+      lights.signal(...q.light,q.dx,q.dz,sx,sz)
     }
   }
   for(const sx of avenues)for(const [j,sz] of crossings.entries()) {
@@ -960,7 +1003,7 @@ export function lamps(ctx,edges,lights) {
   }
   // The mills, on a sequence of their own after everything older.
   const late=rng(60217)
-  for(const e of edges) if(e.mills) posts(e,late)
+  posts(edges.filter(e=>e.mills),()=>late)
   for(const sx of west.avenues)for(const [j,sz] of west.crossings.entries()) {
     junction(sx,sz,crossings.length+j,late,true)
   }

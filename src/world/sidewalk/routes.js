@@ -26,13 +26,14 @@ function footprints(shapes){
   return result
 }
 
+// The city's faces run along its grid. A map's own may face any way (free).
 function margin(e,props){
-  const c=e.c=Math.round(cos(e.yaw)),s=e.s=Math.round(sin(e.yaw))
+  const c=e.c=e.free?cos(e.yaw):Math.round(cos(e.yaw)),s=e.s=e.free?sin(e.yaw):Math.round(sin(e.yaw))
   e.obstacles=[]
   for(const o of props){
-    const v=s*(o.x-e.x)+c*(o.z-e.z), r=c?o.d:o.w
+    const v=s*(o.x-e.x)+c*(o.z-e.z), r=e.free?Math.abs(s)*o.w+Math.abs(c)*o.d:c?o.d:o.w
     if(v+r<.22||v-r>(e.island?4.97:3.91))continue
-    const u=c*(o.x-e.x)-s*(o.z-e.z),w=c?o.w:o.d
+    const u=c*(o.x-e.x)-s*(o.z-e.z),w=e.free?Math.abs(c)*o.w+Math.abs(s)*o.d:c?o.w:o.d
     if(Math.abs(u)>e.length/2+w)continue
     e.obstacles.push({u,w,min:v-r,max:v+r})
   }
@@ -41,6 +42,8 @@ function margin(e,props){
 
 function bounds(e,u){
   let low=e.island?.874:.675, high=e.island?4.336:3.355
+  // A map's pavement may be narrower than the city's.
+  if(e.room!==undefined)high=Math.min(high,e.room)
   for(const o of e.obstacles){
     const space=Math.max(0,Math.abs(o.u-u)-o.w-.57)
     if(space>5.6)continue
@@ -60,7 +63,8 @@ function loop(edges,sign,seed){
   // a stoop does not change the distance planted shoes should travel.
   const subdivision=.43
   // Each edge shares its endpoints with the eight interior corner samples.
-  const samples=edges.reduce((n,e)=>n+Math.ceil(e.length/subdivision)+9,0)
+  // An inner corner of a map's block (turn) is cut straight, without them.
+  const samples=edges.reduce((n,e)=>n+Math.ceil(e.length/subdivision)+(e.turn<=0?1:9),0)
   const pts=new Float32Array(samples*step)
   let lastX,lastZ,cursor=0,length=0,clearance=1
   function add(e,u,v,inside,outside){
@@ -86,7 +90,7 @@ function loop(edges,sign,seed){
   })
   for(const [i,e] of edges.entries()){
     const end=e.length/2,n=Math.ceil(e.length/subdivision)
-    const entering=corners[(i+3)%4],leaving=corners[i]
+    const entering=corners[(i+edges.length-1)%edges.length],leaving=corners[i]
     for(let j=0;j<=n;j++){
       const u=j*e.length/n-end, remain=end-Math.abs(u)
       const [low,high]=bounds(e,u)
@@ -99,8 +103,10 @@ function loop(edges,sign,seed){
       const v=clamp(corner+(desired-corner)*smooth(remain*.51),low,high)
       add(e,u,v,Math.min(0,low-v),Math.max(0,Math.min(high,remain<1.3?limit-.009:high)-v))
     }
-    for(let j=1;j<9;j++){
-      const a=j*pi/18
+    // Round each corner; a map's faces may meet at other angles (turn),
+    // and an inner corner is cut straight.
+    for(let j=1;j<9&&!(e.turn<=0);j++){
+      const a=e.turn===undefined?j*pi/18:j*e.turn/9
       add(e,end+leaving*sin(a),leaving*cos(a),(island?.874:.719)-leaving,limit+.005-leaving)
     }
   }
@@ -290,8 +296,8 @@ function block(edges,random,k,j,skip){
     return a
   }
   if(skip)return {people,build}
-  const island=edges[0].island
-  const busy=island?j>1&&k>=5&&k<=9:Math.abs(k)<=1&&j<=1
+  const island=edges[0].island,own=edges[0].crowd
+  const busy=own!==undefined?edges[0].busy:island?j>1&&k>=5&&k<=9:Math.abs(k)<=1&&j<=1
   const wave=random()*6.28
   const inner=loop(edges,-1,wave)
   const two=inner.clearance>.749
@@ -299,9 +305,9 @@ function block(edges,random,k,j,skip){
   const waterfront=j<8&&k<-4
   const towers=j>=8&&k>=-2&&k<=4
   const arts=j>=8&&k>4
-  const crowd=island?(busy?22:j<=1?17:k>=10?19:15):extended?(towers?13:waterfront?6:arts?9:10):busy?11:6
+  const crowd=own??(island?(busy?22:j<=1?17:k>=10?19:15):extended?(towers?13:waterfront?6:arts?9:10):busy?11:6)
   const n=crowd+Math.floor(random()*5)
-  const set=island?
+  const set=own!==undefined?edges[0].cast.slice():island?
     (j<=1?[0,1,2,3,5,6,7,9,10,11,13,17,18,21,23,24,25,28,31,31,33]:
      k>=10?[0,1,2,4,5,7,8,10,12,13,17,18,21,23,24,25,28,29,29,30,32,33]:
      [0,1,2,4,5,7,8,9,11,12,13,17,18,23,24,25,28,28,29,30,32,33]):
@@ -357,7 +363,7 @@ function block(edges,random,k,j,skip){
   }
   const pairs=busy?1:random()>(towers?.384:.58)?1:0
   for(let i=0;i<pairs;i++){
-    const e=edges[next()]
+    const e=edges[next()%edges.length]
     const end=random()>.5?1:-1
     const v=island?3.932:3.103
     for(const u of [22.34,8.09,18.72,2.853,25.63,31.57]){
@@ -448,7 +454,7 @@ function districts(ctx,players){
 }
 
 function populate(g,crossing) {
-  const {k,j}=g.S,edges=[g.S,g.E,g.N,g.W]
+  const {k,j}=g.S,edges=g.edges??[g.S,g.E,g.N,g.W]
   for(const e of edges)margin(e,g.props)
   const show=showtime(g)
   const {people,build}=block(edges,rng((g.S.island?842298:40073)+k*10935+j*241),k,j,g.skip)
@@ -459,8 +465,11 @@ function populate(g,crossing) {
   return people
 }
 
+// A map with blocks of its own (ctx.mapBlocks) hands over those near a
+// point in place of the city's grid: {near(x, z, reach)}, each block a
+// cell as districts() makes them, with its faces in order round it (edges).
 export function routes(ctx,players,outside) {
-  const grid=districts(ctx,players),resident=new Set()
+  const map=ctx.mapBlocks,grid=map?null:districts(ctx,players),resident=new Set()
   const guests=ctx.sidewalkGuests??=[],visitors=[],nearby=[]
   const frustum=new Frustum(),matrix=new Matrix4(),person=new Sphere(),list=[]
   const most=ctx.low?91:128
@@ -469,6 +478,38 @@ export function routes(ctx,players,outside) {
   const sun=ctx.u?.sun?.value
   let frame=0
   person.radius=1.21
+  // One block in view: its people placed, and those in sight listed.
+  function stroll(g,t,dt,pos,player,reset,sunset){
+    if(!g.people){
+      g.people=populate(g,ctx.crossing===true)
+      resident.add(g)
+    }
+    g.frame=frame
+    nearby.length=0
+    for(const a of g.people){
+      if(a.route)place(a,t)
+      else if(a.anchor){a.x=a.anchor.x;a.z=a.anchor.z}
+      mingle(a,player,dt,reset||a.lastFrame!==frame-1,nearby)
+      a.lastFrame=frame
+    }
+    if(nearby.length>1)giveRoom(nearby,player)
+    for(const a of g.people){
+      person.center.set(a.x,a.y+.9,a.z)
+      a.distance=person.center.distanceToSquared(pos)
+      if(a.distance>far)continue
+      if(frustum.intersectsSphere(person)){
+        a.coverage=visibility(a,pos,player)*smooth((far-a.distance)/(far*.247))
+        if(a.coverage>.001)list.push(a)
+      }else if(sunset&&a.distance<73**2){
+        // The walker can leave the shot several strides ahead of their
+        // long shadow. Keep just the moving ground silhouette then.
+        trail.center.set(a.x-4.17*sun.x,a.y,a.z-4.17*sun.z)
+        if(!frustum.intersectsSphere(trail))continue
+        a.coverage=visibility(a,pos,player)
+        if(a.coverage>.001)outside.push(a)
+      }
+    }
+  }
   return (t,dt,camera,player)=>{
     // The quality setting shortens how far away people walk.
     max=most*(ctx.quality?.crowd??1)
@@ -479,42 +520,20 @@ export function routes(ctx,players,outside) {
     const sunset=outside&&sun&&(ctx.u.night?.value??0)<.995
     frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
     const pos=camera.position,reset=t===0||dt===0
-    const island=ctx.crossing===true&&pos.z< -340
-    const reach=max+(island?(pos.z> -861?81:68):47),index=island?avenue:column
-    const left=index(pos.x-reach),right=index(pos.x+reach)
-    const top=island?street(pos.z+reach):row(pos.z-reach)
-    const bottom=island?street(pos.z-reach):row(pos.z+reach)
-    for(let i=left;i<=right;i++)for(let j=top;j<=bottom;j++){
-      const g=grid.get(key(i,j,island))
-      if(!g||g.sphere.center.distanceToSquared(pos)>reach**2||!frustum.intersectsSphere(g.sphere))continue
-      if(!g.people){
-        g.people=populate(g,ctx.crossing===true)
-        resident.add(g)
-      }
-      g.frame=frame
-      nearby.length=0
-      for(const a of g.people){
-        if(a.route)place(a,t)
-        else if(a.anchor){a.x=a.anchor.x;a.z=a.anchor.z}
-        mingle(a,player,dt,reset||a.lastFrame!==frame-1,nearby)
-        a.lastFrame=frame
-      }
-      if(nearby.length>1)giveRoom(nearby,player)
-      for(const a of g.people){
-        person.center.set(a.x,a.y+.9,a.z)
-        a.distance=person.center.distanceToSquared(pos)
-        if(a.distance>far)continue
-        if(frustum.intersectsSphere(person)){
-          a.coverage=visibility(a,pos,player)*smooth((far-a.distance)/(far*.247))
-          if(a.coverage>.001)list.push(a)
-        }else if(sunset&&a.distance<73**2){
-          // The walker can leave the shot several strides ahead of their
-          // long shadow. Keep just the moving ground silhouette then.
-          trail.center.set(a.x-4.17*sun.x,a.y,a.z-4.17*sun.z)
-          if(!frustum.intersectsSphere(trail))continue
-          a.coverage=visibility(a,pos,player)
-          if(a.coverage>.001)outside.push(a)
-        }
+    if(map)for(const g of map.near(pos.x,pos.z,max)){
+      if(g.sphere.center.distanceToSquared(pos)>(max+g.sphere.radius)**2||!frustum.intersectsSphere(g.sphere))continue
+      stroll(g,t,dt,pos,player,reset,sunset)
+    }
+    else{
+      const island=ctx.crossing===true&&pos.z< -340
+      const reach=max+(island?(pos.z> -861?81:68):47),index=island?avenue:column
+      const left=index(pos.x-reach),right=index(pos.x+reach)
+      const top=island?street(pos.z+reach):row(pos.z-reach)
+      const bottom=island?street(pos.z-reach):row(pos.z+reach)
+      for(let i=left;i<=right;i++)for(let j=top;j<=bottom;j++){
+        const g=grid.get(key(i,j,island))
+        if(!g||g.sphere.center.distanceToSquared(pos)>reach**2||!frustum.intersectsSphere(g.sphere))continue
+        stroll(g,t,dt,pos,player,reset,sunset)
       }
     }
     if(resident.size>(ctx.low?20:32)){

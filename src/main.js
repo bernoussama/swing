@@ -1,48 +1,119 @@
 import {Texture} from 'three'
 import {load,person} from './load.js'
-import {makeStage} from './render/index.js'
+import {makeStage,makeRenderer} from './render/index.js'
+import {openContext,stillborn} from './render/open.js'
 import {release} from './render/release.js'
-import {city} from './world.js'
+import {sheetBudget} from './render/budget.js'
 import {play,beat} from './game/play.js'
 import {controls} from './game/controls.js'
 import {outfitPanel} from './game/input/outfits.js'
 import {createSound} from './sound.js'
 import {cameraAssist} from './game/input/assist.js'
+import {lookSettings} from './game/input/sense.js'
+import {multiplayer} from './game/multiplayer.js'
 import {haptics} from './game/input/haptics.js'
 import {study} from './study.js'
 import {playStats} from './game/stats.js'
 import {raceAttempts} from './game/attempts.js'
-import {lookOf} from './game/look.js'
-import {version as course,physics} from './game/routes/course.js'
+import {course as chosen} from './game/routes/chosen.js'
+import {lookOf,looks} from './game/look.js'
 import {perf} from './perf.js'
-import {graphics} from './graphics.js'
-import {vitals} from './vitals.js'
-import {leaderboard,ownBest} from './game/routes/board.js'
+import {firstView,atBottom,picked,probe} from './probe.js'
+import {figureShadows} from './player/shade.js'
+import {graphics,returns} from './graphics.js'
+import {looker} from './render/fault.js'
+import {vitals,refusal,family} from './vitals.js'
+import {leaderboard,ownBest,player,follow} from './game/routes/board.js'
 import {savedBest} from './game/routes.js'
 import {closet} from './game/closet.js'
 import {webs,swatch} from './game/fiber/webs.js'
 import {racePanel} from './game/routes/panel.js'
-import {livePill} from './game/live.js'
+import {usernameSection} from './game/routes/username.js'
+import {island,remember,linkedMap,mapName,cities} from './map.js'
+import {multiplayerPanel} from './crowd/panel.js'
+import {invited} from './crowd/rooms.js'
+import {armOf,budget,TRIAL} from './budget.js'
+import {splitMode,wideMode} from './island/perf/runs.js'
+import {earlyMode,androidPhone} from './island/perf/early.js'
+import {livePill,courseButton,mapPanel,hold} from './game/live.js'
+import {controlsPanel} from './game/input/guide.js'
+import {dancer} from './game/dances.js'
+import {atlas} from './game/routes/atlas.js'
+import {door} from './game/routes/plot.js'
+import {free,ends,aim,landing,arrived,grounds} from './game/routes/travel.js'
 
-const canvas=document.getElementById('scene')
+let canvas=document.getElementById('scene')
 const screen=document.getElementById('dawn')
 const dial=document.getElementById('dawn-progress')
 const message=document.getElementById('dawn-message')
 const percent=document.getElementById('dawn-percent')
+const stageLine=document.getElementById('dawn-stage')
 const params=new URLSearchParams(location.search)
 const proof=__CAPTURE__&&params.has('proof')
 // The capture target can also run the real loop and menus, to test them step by step.
 const live=proof&&params.has('live')
-let lost=false
+// The radio, the game's music (radio/index.js), loads once play begins;
+// ?radio=0 leaves it out, as a capture does, and the score is the music.
+// ?radio=1 brings it into a capture, to see where it sits.
+const tuner=params.get('radio')==='1'||params.get('radio')!=='0'&&!proof
+let lost=false,again=false,refused='silent'
+// Everyone else in the city, once joined (crowd/): left at once when the
+// graphics are lost, so a page that reloads to get them back is one player.
+let people=null
+// Multiplayer or single player (the Multiplayer panel), kept in this browser.
+const online=multiplayer()
+// A friend's room, from an invite's link (#room=manhattan-2, crowd/rooms.js),
+// joined when the crowd is: the link leaves the address at once, so a
+// reload or a link copied from here is the page's own.
+let invite=invited(location.hash,cities.map(c=>c.name))
+if(invite?.city!==mapName)invite=null
+if(invite)history.replaceState(history.state,'',location.pathname+location.search)
+// Whether a page in this tab lost its graphics, or died, with the crowd on
+// or, on a phone, on its way (crowd/index.js, mark()): then this tab does
+// not join again by itself.
+const shy=(()=>{try{return sessionStorage.getItem('swing-crowd')==='in'}catch{return false}})()
+// Whether a context has lived, whether the game has drawn its first frame, and
+// what a loss now would end (realtime): a run under way, the course maker.
+// While the first one is being opened, its loss is not the page's.
+let opening=false,lived=false,started=false,ending=()=>({})
+// What the GPU holds, once there is a renderer: told on the performance
+// timeline as the graphics are lost (gfx:lost), with what the crowd drew.
+let holding=()=>null
 const later=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve()))
-const gfx=graphics(params,proof),{low,quality}=gfx
+// How long the way to a spot picked on the big map waits at most for the
+// city there to arrive, in seconds, as the way to a course's start does.
+const TRIP=14
+// In Manhattan a phone's High stays within the light tier's pixels and samples.
+const gfx=graphics(params,proof,{capPhoneHigh:island,city:mapName}),{low,quality,portions}=gfx
 const report=proof?null:vitals()
+// A step of the level of detail is told before anything is made again for
+// it (alive.js, acts): this hears of it first.
+quality.on(()=>report?.act('size'))
+// Whether the island starts its workers with the page (island/perf/early.js):
+// chosen once, here, before they could be: always on an Android phone, else
+// half of pages each way, counted.
+const early=island?earlyMode(params.get('early'),androidPhone({agent:navigator.userAgent,
+  coarse:matchMedia('(pointer:coarse)').matches,width:window.screen.width,height:window.screen.height}),proof):null
+if(early?.drawn)report?.early(early.on?'on':'off')
+// Each city's builder is a module of its own, and a page loads only its
+// city's, asked for as the page starts: it arrives beside the scene. Started
+// early, the island's workers start as soon as it has come, to be ready for
+// its build.
+const islandModule=island?import('./island/index.js').then(m=>{if(early.on)m.hire(low);return m}):null
+const builder=island?islandModule.then(m=>m.island):import('./world.js').then(m=>m.city)
 
 function progress(value){
   const v=Math.max(Number(dial.getAttribute('aria-valuenow')),Math.round(value*100))
   dial.setAttribute('aria-valuenow',v)
   dial.style.setProperty('--fraction',v/100)
   percent.textContent=v+'%'
+}
+// What the loading is at, in words, on its own line under the percentage,
+// set once a stage: it is read out too. It goes quiet once the graphics are
+// lost or the load has failed.
+const stage=text=>{
+  if(lost||screen.classList.contains('error')||stageLine.textContent===text)return
+  stageLine.textContent=text
 }
 
 function failed(reason,error){
@@ -54,19 +125,70 @@ function failed(reason,error){
   screen.querySelector('button').hidden=false
 }
 
-canvas.addEventListener('webglcontextlost',e=>{
-  e.preventDefault()
+function watch(scene){
+  scene.addEventListener('webglcontextlost',e=>{
+    // A canvas tried or given up while opening (render/open.js). Nothing else
+    // hears of it either, or the browser would go on trying to restore it.
+    if(opening||scene!==canvas)return e.stopImmediatePropagation()
+    gone(e)
+  })
+  scene.addEventListener('webglcontextcreationerror',e=>{refused=refusal(e.statusMessage)})
+  // When the browser hands the context back, reload by itself, a few times at
+  // most (graphics.js, returns). After that the button does.
+  scene.addEventListener('webglcontextrestored',()=>{
+    if(scene!==canvas)return
+    report?.restored()
+    if(again)inSight(anew)
+  })
+}
+function gone(e){
+  e?.preventDefault()
   if(lost)return
   lost=true
-  report?.lost()
+  try{
+    const s=people?.stats
+    performance.mark('gfx:lost',{detail:{playing:started,memory:holding(),
+      crowd:s&&{tier:s.tier,others:s.others,figures:s.figures,full:s.full,lines:s.lines}}})
+  }catch{/* No timeline. */}
+  report?.lost(gfx.before,gfx.lowest(canvas.clientWidth,canvas.clientHeight))
+  // Nothing of the crowd's may keep the page from coming back.
+  try{people?.stop()}catch{}
   // The scene's source data is released after upload, so it cannot be
-  // restored in place. Reload, on the lighter tier.
-  gfx.lost()
-  failed('The graphics connection was lost. Try again with lighter graphics.')
-})
-// When the browser hands the context back, reload by itself once. A second
-// loss in the same tab waits for the button.
-canvas.addEventListener('webglcontextrestored',()=>{if(!gfx.recovering)location.reload()})
+  // restored in place. Reload, at the same settings.
+  const ended=ending()
+  again=gfx.lost({playing:started,...ended})
+  // Where every context was lost at birth (render/open.js), nothing the page
+  // can ask for helps: the browser must start afresh.
+  const button=()=>failed(lived?'The graphics connection was lost. Try again.':
+    'The browser’s graphics have stopped. Close the browser completely, then open it again.')
+  // A page that shows an error already keeps its button.
+  if(!again||!lived||screen.classList.contains('error'))return button()
+  screen.classList.remove('ready')
+  percent.textContent=''
+  stageLine.textContent=''
+  message.textContent='Restarting the graphics.'+over(ended)
+  // The browser most often gives the context back within a second or two.
+  inSight(()=>setTimeout(button,returns.wait))
+}
+// Reload by itself, counted (graphics.js, returns.most).
+const anew=()=>{if(gfx.reload())location.reload()}
+const over=({run})=>run?' Your run has ended.':''
+// Now, or when the player comes back to a page out of sight.
+function inSight(then){
+  if(!document.hidden)return then()
+  document.addEventListener('visibilitychange',function seen(){
+    if(document.hidden)return
+    document.removeEventListener('visibilitychange',seen)
+    then()
+  })
+}
+watch(canvas)
+function fresh(old){
+  canvas=old.cloneNode(false)
+  watch(canvas)
+  old.replaceWith(canvas)
+  return canvas
+}
 screen.querySelector('button').onclick=()=>location.reload()
 
 // Someone other than Rook: their model and their module, fetched together,
@@ -89,25 +211,53 @@ function fastest(){
   return times.length?Math.min(...times):null
 }
 
+// Someone else's person, built as the player is, for the others in the
+// city (crowd/actors.js), by their place in looks.person.
+function castOf(game,wardrobe){
+  return place=>{
+    const who=wardrobe.people.find(p=>p.id===looks.person[place])
+    if(!who)return null
+    if(!who.look)return game.castLater(who.id).then(made=>made.pattern())
+    return join(who).then(joined=>joined&&game.castLater(joined.id,joined.asset,joined.look).then(made=>made.pattern()))
+  }
+}
+
 function realtime(ctx,game,wardrobe){
-  const sound=createSound()
-  const assist=cameraAssist(),pulse=haptics()
-  // Sound and music are on by default. Browsers let them start on the first key or tap.
+  const assist=cameraAssist(),pulse=haptics(),sense=lookSettings()
+  // Sound and the radio are on by default. Browsers let them start on the first key or tap.
   for(const type of ['keydown','pointerdown','pointerup','touchend'])addEventListener(type,()=>{sound.start()},{capture:true})
   // Both records carry the look played in: three short ids, nothing more.
   const looking=()=>lookOf(wardrobe)
   const stats=playStats(looking)
   const {state,race}=game
   // One record per race attempt, beside the play counts and under their switch.
-  const attempts=raceAttempts(stats,race,()=>({course,physics,input:ui.device,
-    assist:assist.on&&ui.device==='touch',tier:low?'low':'high',veteran:!!savedBest()}),looking)
+  const attempts=raceAttempts(stats,race,()=>({course:chosen.version,physics:chosen.physics,input:ui.device,
+    assist:assist.on,tier:low?'low':'high',veteran:!!savedBest()}),looking)
   // A finished run goes on the board from its results card.
   const board=leaderboard()
   let card=0,tabbed=false,prize=[]
+  // Courses players make (game/courses), once loaded, and the attempts at a
+  // published one, recorded as the city's are, under its key.
+  let courses=null,coming=null,courseRace=null,courseKey=null,courseAttempts=null
+  ending=()=>{
+    const run=race.state==='run'||!!courses?.running
+    attempts?.lost()
+    courseAttempts?.lost()
+    // The maker, or a test run from it. A course from a link is in the address.
+    return {run,maker:!!courses?.current&&!linkedMap()}
+  }
+  // G dances on whoever plays, and Left and Right switch the dance (dances.js).
+  // Its name shows a moment in the note at the foot of the screen.
+  const dancing=dancer({actor:()=>game.actor,say:text=>ui.say(text,1800)})
   const actions={
     sound,
     toggleNight(){state.night=!state.night;sync()},
     togglePause(){
+      // The course maker and a course's own cards hold the game until done.
+      if(courses?.holds)return
+      // Escape, B or a click outside the big map opened from the menu goes
+      // back to the page it was opened from.
+      if(chart.showing&&chart.from!=='play')return shut(chart.from)
       state.paused=!state.paused
       // Opening the menu is a moment to look for a board that was out of reach.
       if(state.paused){stats?.idle();board.retry()}
@@ -116,14 +266,32 @@ function realtime(ctx,game,wardrobe){
       else{
         tabbed=false
         if(race.finished)race.roam()
+        // The same for a published course's run, which ends the course.
+        courses?.roam()
       }
       sync()
     },
     quality(){gfx.cycle();sync()},
     toggleSound(){sound.toggle();sync()},
+    // M, and the tuner's power switch: the music on or off, the radio or the
+    // game's own score.
+    toggleMusic(){sound.toggleMusic();sync()},
+    // U: the tuner, as a tap on its pill (on a gamepad, the pill is on the
+    // pause menu's way round).
+    openRadio(){radio?.toggle(true)},
     assist,
+    sense,
     haptics:pulse,
+    multiplayer:online,
     toggleAssist(){assist.set(!assist.on);sync()},
+    // Off leaves the room at once and lets go of all of it; on begins as
+    // a new page would.
+    toggleMultiplayer(){
+      online.set(!online.on)
+      if(online.on)together(0)
+      else apart()
+      sync()
+    },
     toggleHaptics(){pulse.set(!pulse.on);sync()},
     board(){tabbed=false;panel.board('menu')},
     // Tab, from play or the pause menu: the leaderboard, and Tab again to leave it.
@@ -135,20 +303,88 @@ function realtime(ctx,game,wardrobe){
       }else{
         tabbed=!state.paused
         if(tabbed)this.togglePause()
-        panel.board(race.finished?'results':'menu')
+        panel.board(race.finished||courses?.finished?'results':'menu',tabbed)
       }
+    },
+    // The map's key, a click or tap on the corner map, Y on a gamepad,
+    // or the big map's Close: the big
+    // map over a still frame, as the leaderboard opens from play. Again, it
+    // goes back to play, or to the menu it was opened from. Not on the
+    // results card, nor in the moment before it comes up.
+    map(){
+      if(courses?.holds)return
+      const step=door({showing:chart.showing,from:chart.from,paused:state.paused,viewing:ui.menu.viewing,
+        finished:race.finished,able:!!race.chart})
+      if(step?.close==='play')this.togglePause()
+      else if(step?.close)shut(step.close)
+      else if(step?.open){
+        if(step.open==='play')this.togglePause()
+        chart.open(step.open)
+      }
+    },
+    // View map, on the Map page: the big map, and back to the page as it closes.
+    look(){
+      if(courses?.holds||!race.chart||race.finished||!state.paused)return
+      chart.open('map')
     },
     // T, a tap on the race's arrow or a click of the right stick turns the
     // view to the sphere the race leads to.
     face(){if(!state.paused)game.lens.face()},
+    // G: a dance, never in the menu or the course maker. The arrows switch
+    // it only while one plays (controls.js).
+    dance(){if(!state.paused&&!courses?.holds)dancing.toggle()},
+    get dancing(){return dancing.on},
+    previousDance(){if(!state.paused)dancing.step(-1)},
+    nextDance(){if(!state.paused)dancing.step(1)},
     // R always goes back to the summit. During a run or on its results
     // card that clears the race too, for a clean retry from the start.
-    reset(){heard();attempts?.restart();stats?.reset();game.summit();resume()}
+    // During a course a player made, its own start; in the maker, nothing.
+    reset(){
+      trip?.note?.()
+      trip=null
+      if(courses?.holds)return
+      if(courses?.racing)courseAttempts?.restart()
+      if(courses?.retry())return resume()
+      heard();attempts?.restart();stats?.reset();game.summit();resume()
+    },
+    // Make a course, from the pause menu (game/courses).
+    maker(){making().then(c=>{if(!c)return;resume();c.make()})},
+    // Out of a course from a link, into free roam where the player is.
+    leaveCourse(){courses?.leave()},
+    // On a course this browser published, its page, with its link.
+    ownCourse(){courses?.page()},
+    // The course list: this city's own race, from its start, out of the
+    // maker or any course; or a community course, raced as its link would
+    // be, in its own city.
+    mainCourse(){
+      const away=!!courses?.current
+      courses?.home()
+      if(away||race.roaming||race.finished||race.state==='idle')this.reset()
+      if(away)race.retitle()
+    },
+    pickCourse(entry){
+      if(entry.city&&entry.city!==mapName){location.hash='c='+entry.code+'&p='+entry.id;return}
+      making().then(c=>{if(c?.choose(entry))resume()})
+    }
   }
   const ui=controls(canvas,actions)
+  // Without the radio, the game's own score is the music.
+  let radio=null
+  if(!tuner)sound.soundtrack(true)
+  else import('./radio/index.js').then(m=>{
+    radio=m.radio({sound,paused:()=>state.paused,
+      hold(on){if(on!==state.paused)actions.togglePause()},
+      music:()=>actions.toggleMusic(),
+      keep:(node,back)=>ui.menu.keep(node,back)})
+    // Where there are no stations, the pause menu's switch is the music's.
+    if(!radio.offered)ui.menu.rename?.('toggleMusic','Music')
+    sync()
+  }).catch(()=>{sound.soundtrack(true);sync()})
   // The Character panel, offered to the pause menu: a person, an outfit or a
   // rope color applies at once, on the figure behind it.
-  const character=outfitPanel({wardrobe:{
+  // The player's name, the leaderboard's, is its first section: changed
+  // there, and told to the others in the city as it changes.
+  const character=outfitPanel({name:usernameSection({board}),wardrobe:{
     get list(){return wardrobe.list},
     get worn(){return wardrobe.worn},
     choose(id){
@@ -181,23 +417,168 @@ function realtime(ctx,game,wardrobe){
     }
   }})
   ui.menu.offer(character)
+  follow(()=>people?.rename())
   const panel=racePanel({host:ui.menu.raceCard,board,view:ui.menu.view,device:()=>ui.device,
     outfits:()=>ui.menu.openPanel('race')})
   ui.menu.raceKeys=panel.navigate
+  // Back from the big map to the page it was opened from: the Map page, or
+  // the menu's main page.
+  function shut(from){
+    if(from==='map')ui.menu.openPanel('menu','map')
+    else ui.menu.view('menu')
+  }
+  const chart=atlas({host:ui.menu.atlasCard,view:ui.menu.view,race,routes:()=>game.routes,camera:ctx.camera,
+    motor:game.motor,low,device:()=>ui.device,trip:{free:roams,ends:running,aim:(x,z)=>aim(x,z,city()),go:travel}})
+
+  // Going somewhere from the big map (routes/travel.js), at any time in
+  // play: never in the course maker, on the way to a course's start or on
+  // a course's own card. A run under way ends as it goes, with nothing
+  // recorded. The city round the spot arrives first, in a streamed city,
+  // then the player stands there, still, the view behind them, with the
+  // course off until a restart, so no run can start but from its own start.
+  let trip=null,here=null
+  const city=()=>here??=grounds(ctx,game.motor)
+  function roams(){
+    return !trip&&free({holds:!!courses?.holds})
+  }
+  // Whether going now ends a run, on the city's course or a player's.
+  function running(){
+    return ends({state:race.state,racing:!!courses?.running})
+  }
+  function travel(x,z){
+    if(!roams())return
+    // A run under way ends here, its attempt sent as a restart, as leaving
+    // the course sends it, with no time and no board entry, and the course
+    // turned off. A player's course is left where the player
+    // is, its start too, so that no run of it starts from the spot.
+    if(running()||courses?.racing){
+      heard()
+      if(race.state==='run')attempts?.restart()
+      if(courses?.racing)courseAttempts?.restart()
+      courses?.leave()
+      race.roam()
+    }
+    // Facing the way the view looks now, with the view behind.
+    const e=ctx.camera.matrixWorld.elements,fx=-e[8],fz=-e[10]
+    trip={x,z,y:120,yaw:fx||fz?Math.atan2(-fx,-fz):0,t:0,calm:0,note:null}
+    resume()
+    if(ctx.island)trip.note=ui.say('On the way…',(TRIP+1)*1000)
+  }
+  // A frame of the way there: the city drawn from over the spot while it
+  // arrives, then the player put down in it.
+  function travelling(dt){
+    const w=trip,cam=ctx.camera
+    w.t+=dt
+    if(ctx.island){
+      cam.position.set(w.x+40,w.y+30,w.z+40)
+      cam.lookAt(w.x,w.y-30,w.z)
+      ctx.render(game.t+w.t,dt,cam.position.clone().set(w.x,w.y,w.z),game.actor)
+      w.calm=w.t>.25&&arrived(ctx.island.tiles,w)?w.calm+1:0
+      if(w.calm<=4&&w.t<=TRIP)return
+    }
+    trip=null
+    w.note?.()
+    ctx.cut?.()
+    // Asked again as the city stands now: still free to go, and a place to stand.
+    const spot=free({holds:!!courses?.holds})&&landing(w.x,w.z,city())
+    if(!spot){
+      ui.say('Nowhere to stand there',2200)
+      refresh=true
+      return
+    }
+    heard()
+    game.reset({position:spot,heading:Math.PI+w.yaw,view:{yaw:w.yaw,pitch:.32,zoom:6.1},start:game.t})
+    race.roam()
+    sync()
+  }
   board.on(e=>{if(e.type==='status')sync()})
   board.probe()
-  // How many are playing now. A click opens the leaderboard, as Tab does.
-  const playing=livePill({async open(){
-    if(!board.available)await board.retry()
-    if(board.available&&!panel.showing)actions.leaderboard()
-  }})
+  // The pages of the pause menu the top row opens straight from play:
+  // Multiplayer (crowd/panel.js), from its count, and Map, from the course.
+  // Paused already, on the main page or the results card, the same page
+  // opens there, and its Back returns.
+  function page(at){
+    if(courses?.holds)return
+    if(state.paused)return ui.menu.openPanel(ui.menu.raceCard.hidden?'menu':'race',at)
+    actions.togglePause()
+    if(state.paused)ui.menu.openPanel('play',at)
+  }
+  const crowdPanel=multiplayerPanel({online,toggle:()=>actions.toggleMultiplayer(),people:()=>people,
+    live:()=>playing.count,city:mapName,cities})
+  ui.menu.offer(crowdPanel,'crowd')
+  const playing=livePill({open:()=>page('crowd')})
+  ui.menu.dock(playing.node)
+  // The course raced now, which opens Map: the big map, the Course
+  // Builder and every course, each city's own course (the way to the other
+  // city; this one is the player's last), then the community's
+  // (courses/pick.js).
+  const course=courseButton({open:()=>page('map')})
+  ui.menu.dock(course.node)
+  ui.menu.offer(mapPanel({courses:{load:()=>import('./game/courses/pick.js'),host:{
+    current:()=>courses?.current??null,main:()=>actions.mainCourse(),race:entry=>actions.pickCourse(entry),
+    make:()=>actions.maker()}},look:()=>actions.look(),resume}),'map')
+  // Controls: every control, for the device in use first.
+  ui.menu.offer(controlsPanel({device:()=>ui.device,sense}),'controls')
+  if(!proof)remember()
+  // Courses players make: the maker, and a course a link brings, loaded the
+  // first time either is wanted and never before.
+  // Offline, it comes to nothing and is asked for again next time.
+  const making=()=>coming??=import('./game/courses/index.js').then(m=>courses??=m.courses({ctx,game,resume,
+    home:()=>actions.reset(),input:()=>ui.device,
+    bell(index,last){
+      sound.effect((bell,out)=>chime(bell,out,index,last))
+      ui.rumble?.(last?.55:.2,last?.85:.5,last?140:65)
+    },
+    // The city's race gives way: a run under way ends as a restart would,
+    // and `all` turns its course off until the next restart.
+    leave(all){
+      if(race.state==='run')attempts?.restart()
+      if(all||race.state==='run')race.roam()
+    },
+    // A published course races for its own board, on the city's results
+    // card and leaderboard, and its finish comes up as the city's does.
+    board(use){panel.use(use)},
+    finish(result){
+      state.paused=true
+      stats?.idle()
+      panel.results(result,[])
+      sync()
+    },
+    // Its race, and its key, for the attempts at it; none when it is done.
+    track(other,key){
+      courseAttempts?.restart()
+      courseRace=other
+      courseKey=key
+      if(other)courseAttempts??=raceAttempts(stats,{get elapsed(){return courseRace?.elapsed??0},get state(){return courseRace?.state??'idle'}},
+        ()=>({course:courseKey,physics:chosen.physics,input:ui.device,assist:assist.on,
+          tier:low?'low':'high',veteran:!!courseRace?.best}),looking)
+    },
+    heard(news){if(courseRace)courseAttempts?.heard(news)}})).catch(()=>coming=null)
+  if(linkedMap())making().then(c=>c?.arrived(location.hash))
+  // Back in the maker after a lost graphics context, the course on its bench.
+  else if(gfx.returned?.maker)actions.maker()
+  // A course's link pasted over this page's address: load it.
+  addEventListener('hashchange',()=>{
+    if(linkedMap())return location.reload()
+    // An invite's link pasted over this page's address: its room, here and
+    // now in this city, else the other city loads with it.
+    const asked=invited(location.hash,cities.map(c=>c.name))
+    if(!asked)return
+    if(asked.city!==mapName)return location.reload()
+    history.replaceState(history.state,'',location.pathname+location.search)
+    if(people)return people.join(asked.index)
+    invite=asked
+    if(!online.on)playSolo()
+  })
 
   let prev=performance.now(),lastStep=prev,pending=0,refresh=false,resize=false,moved=false
-  const pace=gfx.pace(ctx.renderer,()=>{resize=true})
+  // A streamed city is arriving while it has tiles or layers on their way in.
+  const pace=gfx.pace(ctx.renderer,()=>{resize=true},()=>ctx.island?.pending>0,{still:ctx.still,frees:ctx.frees})
 
   function fit(){
-    const {clientWidth:w,clientHeight:h}=canvas
+    const {clientWidth:w,clientHeight:h,width,height}=canvas
     ctx.resize(...pace.size(w,h))
+    if(canvas.width!==width||canvas.height!==height)report?.did('size')
     resize=refresh=false
   }
 
@@ -205,6 +586,7 @@ function realtime(ctx,game,wardrobe){
   function heard(){
     for(let news;(news=race.poll());){
       attempts?.heard(news)
+      radio?.hear(news)
       if(news.type==='start'){card=0;prize=[]}
       else if(news.type==='pass'){
         sound.effect((bell,out)=>chime(bell,out,news.index,news.last))
@@ -225,9 +607,10 @@ function realtime(ctx,game,wardrobe){
     sync()
   }
   function sync(){
-    ui.sync({...state,sound:sound.on,assist:assist.on,haptics:pulse.on,
+    ui.sync({...state,sound:sound.on,music:sound.music,assist:assist.on,haptics:pulse.on,multiplayer:online.on,
       boundary:game.motor.action.boundary,quality:quality.mode,board:board.available})
     sound.update(game.listen())
+    radio?.sync()
     pending=0;lastStep=prev=performance.now()
     refresh=true
   }
@@ -242,13 +625,40 @@ function realtime(ctx,game,wardrobe){
   sync()
   function paint(now){
     if(lost)return
+    const called=performance.now()
     requestAnimationFrame(paint)
     if(document.hidden)return
+    report?.turn()
+    // The row and the radio show in play (paused, the menu has them), and
+    // are asked here, before a paused frame returns, for a pause draws no
+    // frames.
+    playing.show(!ui.hide)
+    course.show(!ui.hide)
+    radio?.show(!ui.hide)
+    course.name(courses?.title)
     // A queued callback may predate a reset or resume.
     now=Math.max(now,prev)
     const elapsed=(now-prev)*.001
     prev=now
     if((state.paused||!elapsed)&&!refresh&&!resize)return
+    // The way to a spot picked on the big map draws the frame, until there.
+    if(trip&&courses?.holds){trip.note?.();trip=null}
+    if(trip){
+      if(resize)fit()
+      refresh=false
+      travelling(elapsed)
+      return
+    }
+    // The course maker, or the way to a course's start, draws the frame.
+    if(courses?.holds){
+      // No dance goes on into the maker.
+      dancing.stop()
+      const again=resize||refresh
+      if(resize)fit()
+      refresh=false
+      courses.frame(elapsed,again)
+      return
+    }
     if(!state.paused)pending+=Math.min(elapsed,12*beat)
     // Rounded timestamps can alternate missed and double ticks at 60 Hz.
     // Within 1 ms of a tick, favour a regular cadence and carry the error.
@@ -259,20 +669,29 @@ function realtime(ctx,game,wardrobe){
     // Cap physics catch-up to avoid a spiral on slow devices. Apportion
     // the visible wall time across those ticks for actual playtime and FPS.
     const clock=Math.max(beat,Math.min(elapsed,3)/12)
+    // How many ticks this frame runs. The pointer is read once, on the
+    // first: the view draws what it read over all of them (camera.js).
+    let due=0
+    for(let left=pending;left+1e-8+(due<expected?slack:-slack)>=beat&&due<12;left-=beat)due++
     let n=0
     const began=perf.now()
     while(pending+1e-8+(n<expected?slack:-slack)>=beat&&n<12){
-      // The view looks after itself for a thumb, and only for a thumb.
-      game.lens.assist=assist.on&&ui.device==='touch'
+      // The view follows by itself, when the player has asked it to.
+      game.lens.assist=assist.on
       const input=ui.read()
       if(!moved&&(input.x||input.y||input.jump||input.grip||input.dive)){
         moved=true
         report?.stage('input')
       }
-      game.step(input,ui.look(beat))
+      const look=ui.look(beat)
+      look.span=due-n
+      game.step(input,look)
+      // A dance ended by a step, a jump or a swing takes its note with it.
+      dancing.watch()
       ui.feel?.(game.motor.action)
       stats?.step(input,ui.device,game.motor.action,game.challengeOn,game.finished,beat,clock)
       attempts?.step(!!(input.x||input.y||input.jump||input.grip||input.dive),beat)
+      if(courseRace)courseAttempts?.step(!!(input.x||input.y||input.jump||input.grip||input.dive),beat)
       pending-=beat
       n++
       if(sound.enabled)sound.update(game.listen())
@@ -285,6 +704,7 @@ function realtime(ctx,game,wardrobe){
       lastStep=now
     }
     heard()
+    courses?.heard()
     // The card comes up as the finish is crossed, once its flash has cleared.
     if(card&&!state.paused&&game.t>=card){
       card=0
@@ -299,25 +719,91 @@ function realtime(ctx,game,wardrobe){
     if(!n&&!refresh&&!resize)return
     if(resize)fit()
     refresh=false
-    ui.sync({sound:sound.on,boundary:game.motor.action.boundary})
+    ui.sync({sound:sound.on,music:sound.music,boundary:game.motor.action.boundary})
     const drawing=perf.now()
     game.render(n*beat,ui.hide)
-    playing.show(!state.paused&&!ui.hide)
     frame.render=perf.now()-drawing
     if(n){
       // The governor sees the wall time between drawn frames and how much
       // of it the main thread used. A new scale applies from the next frame.
       pace.frame(span,frame.step+frame.render,now)
+      report?.played(span,performance.now()-called)
     }
   }
   requestAnimationFrame(paint)
+  // Everyone else in the city (crowd/), a few seconds into play, and never
+  // with ?crowd=off. ?crowd=N asks the room for N stand-in players. On a
+  // phone they wait for the city to settle first (crowd/calm.js).
+  // Not in single player, nor by itself in a tab whose
+  // graphics were lost or whose page died with the crowd on (`shy`).
+  const asked=params.get('crowd')
+  let session=null
+  function together(wait){
+    if(asked==='off'||lost||session)return
+    const mine=session={on:true,people:null}
+    const wanted=()=>mine.on&&!lost
+    setTimeout(()=>{
+      if(!wanted())return
+      // An invite's room, asked for once.
+      const room=invite?.index??null
+      invite=null
+      import('./crowd/index.js').then(m=>wanted()?m.crowd({ctx,game,city:mapName,who:player,
+        bots:/^\d{1,3}$/.test(asked??'')?Number(asked):null,perf,report:params.has('crowdstats'),
+        look:looking,paused:()=>state.paused,cast:castOf(game,wardrobe),wanted,away:apart,
+        room,told(text){
+          if(!text)return
+          crowdPanel.tell(text)
+          ui.say(text,3200)
+        }}):null).then(joined=>{
+        if(!joined)return
+        if(!wanted())return joined.stop(true)
+        // The map shows where the others are (routes/minimap.js).
+        people=ctx.others=mine.people=joined
+      }).catch(()=>{})
+    },wait)
+  }
+  // Out of the room and rid of everything of it, as if never joined.
+  function apart(){
+    const mine=session
+    session=null
+    if(!mine)return
+    mine.on=false
+    mine.people?.stop(true)
+    if(people===mine.people)people=ctx.others=null
+    for(const id of game.uncast())if(id!==wardrobe.person.id)arrivals.delete(id)
+  }
+  // An invite while playing single player: the Multiplayer panel, where
+  // Play multiplayer joins the room.
+  function playSolo(){
+    if(online.on)return
+    ui.say('Play multiplayer to join the room',3200)
+    if(ui.menu.viewing!=='panel')openCrowd()
+  }
+  if(online.on&&!shy&&!gfx.returned)together(3000)
+  else if(invite&&!online.on)setTimeout(playSolo,3000)
 }
+
+// The sound, made with the page. Nothing of it plays before a key or tap.
+const sound=createSound({act:name=>report?.act(name)})
 
 async function start(){
   progress(.018)
+  stage('Downloading city…')
+  if(gfx.returned){
+    message.textContent='Graphics restarted.'+over(gfx.returned)
+    report?.returned()
+  }
   // Materials can compile while their paintings and the actor download.
-  // Keep the same texture objects when the decoded images arrive.
+  // Keep the same texture objects when the decoded images arrive. The
+  // flight mural hangs in the roof studio (world/studio.js), which only
+  // Sunset City has: Manhattan leaves it undecoded.
   const sky=new Texture(),art={east:new Texture(),flight:new Texture()}
+  // What share of its painted size each kind of sheet is sent to the card
+  // at (render/budget.js), from the tier and the most real pixels the
+  // canvas can have along a side: a window can grow to its screen after the
+  // sheets are sent. ?textures=full|0.5|ground:0.5,... asks for others, to compare.
+  const sheets=sheetBudget({low,ask:params.get('textures'),
+    longest:Math.max(innerWidth,innerHeight,window.screen.width,window.screen.height)*devicePixelRatio})
   // Who this browser plays, their outfit and rope color, read before loading:
   // anyone but Rook brings a model of their own.
   const wardrobe=closet({best:fastest})
@@ -326,7 +812,7 @@ async function start(){
   const loading=load(n=>{
     downloaded=.2*n
     progress(built+downloaded)
-  },low,{sundown:sky,...art}).then(scene=>{
+  },low,{sundown:sky,...art,...(island&&{flight:null})},sheets).then(scene=>{
     report?.stage('scene')
     return scene
   }).catch(error=>{loadError=error})
@@ -336,14 +822,108 @@ async function start(){
   }
   await checkpoint()
   let mark=perf.span('boot')
-  let ctx
+  let opened
   try{
-    ctx=makeStage(canvas,{sky,art,low,quality})
+    opening=true
+    opened=await openContext(canvas,makeRenderer,fresh)
   }finally{
+    opening=false
     // Tally the visit with its GPU family, or with none when WebGL 2 is missing.
-    report?.gpu(ctx?.renderer.getContext())
+    report?.gpu(opened?.renderer.getContext())
     report?.stage('page')
   }
+  lived=true
+  report?.opened(opened.tried)
+  // On an iPhone or iPad vertex fields are padded (render/pad.js). In the
+  // light capture build ?pads asks for it.
+  const apple=!proof&&family(opened.renderer.getContext())==='apple'
+  const pads=portions&&(apple||!!proof&&params.has('pads'))
+  // What this device gives the city to hold (budget.js), now that its card
+  // is known: the same on every visit, whatever pages before it went
+  // through. ?budget=N asks for N MB.
+  const means=budget({low,coarse:matchMedia('(pointer:coarse)').matches,memory:navigator.deviceMemory,
+    cores:navigator.hardwareConcurrency,gpu:apple?'apple':'',screen:[window.screen.width,window.screen.height],
+    ask:params.get('budget'),pick:params.get('arm'),arm:proof?null:()=>{
+      let store=null
+      try{store=localStorage}catch{/* Storage can be refused. */}
+      return armOf(store)
+    }})
+  // The city's sounds are fetched and decoded from here, behind the scene's
+  // own download and waited for by nothing: decoding them takes the most
+  // memory the sound ever does, and here the page holds almost none. At the
+  // first key or tap, where they were decoded before, the city is coming in
+  // round the player and the page holds most. A capture leaves them to its
+  // first key, as it did. An arm of the comparison makes no sound at all,
+  // which is why they wait for the budget: the card is opened as the page
+  // starts, and nothing is downloaded by then.
+  // Not on an iPhone or iPad. There the load lost its graphics twice as
+  // often once the sounds were decoded during it (one page in seventeen, from
+  // one in thirty-five), and one page in ten failed to open where one in
+  // twenty-five had: their sounds are decoded at the first touch again.
+  if(means.silent)sound.silence()
+  else if(!proof&&!TRIAL.includes(means.kind))sound.ahead()
+  // An arm of the comparison sends the island's painted sheets smaller:
+  // said before the stage paints its own and before any reaches the card.
+  if(island&&means.sheets)sheets.atMost(means.sheets)
+  const ctx=makeStage(opened.renderer,{sky,art,low,portions,pads,quality,sheets})
+  ctx.budget=means
+  // Counted at the first frame (vitals.js).
+  report?.budget(means)
+  // How many of the city's workers stay in play (island/index.js): one on
+  // an iPhone or iPad. ?single=1 or 0 asks for one or for all.
+  ctx.builders=params.has('single')?params.get('single')!=='0'?1:Infinity:means.workers
+  // An arm of the comparison (budget.js): the load's builder stays, fewer
+  // of its answers wait on the page, and the governor leaves the picture's
+  // size and level alone in play, for good or for its first seconds
+  // (graphics.js, pace).
+  ctx.keep=means.keep
+  ctx.tight=means.tight
+  ctx.still=means.still
+  ctx.frees=means.frees
+  // The bytes of the streamed city the page keeps on the card before it
+  // lets go of what is behind the player (island/spare.js). ?room=N asks
+  // for N MB, and the capture builds keep all unless it or ?budget does.
+  ctx.room=params.has('room')?Number(params.get('room'))*1048576:proof&&!means.asked?0:means.bytes
+  holding=()=>({...opened.renderer.info.memory,programs:opened.renderer.info.programs?.length??0})
+  // And their bytes (render/held.js): the band they fall in is counted with
+  // the frame rate, and with a page the browser ends (vitals.js).
+  report?.holds(()=>ctx.held().total)
+  // Where the load's time goes (vitals.js): what goes to the card while the
+  // city is built counts as uploads.
+  if(report){
+    // What the page is about to do that is heavy, told before it begins
+    // (alive.js, acts).
+    ctx.act=report.act
+    ctx.phase=name=>report.phase(name)
+    const send=ctx.send
+    ctx.send=meshes=>{
+      const was=report.phase('uploads')
+      report.did('tile')
+      report.act('tile')
+      try{send(meshes)}finally{report.phase(was)}
+    }
+    const {rebake}=ctx
+    ctx.rebake=part=>{
+      report.did('bake')
+      report.act('light')
+      rebake(part)
+    }
+  }
+  // There too, a loss in the load is counted under the step that failed
+  // (render/fault.js).
+  const look=report&&apple&&matchMedia('(pointer:coarse)').matches?looker(opened.renderer.getContext(),report):null
+  if(look){
+    ctx.step=look
+    report.begin('made')
+  }
+  // How the island draws its squares; half of pages each way, counted.
+  const split=splitMode(params.get('split'),!!opened.renderer.getContext().getExtension('WEBGL_multi_draw'),proof?0:Math.random(),
+    matchMedia('(pointer:coarse)').matches)
+  ctx.split=split.mode
+  if(split.drawn)report?.split(split.mode)
+  // And its wide scenery and the far blocks round the player: on a computer
+  // with Apple graphics as they were drawn before (island/perf/runs.js).
+  ctx.wide=wideMode(params.get('wide'),apple,matchMedia('(pointer:coarse)').matches)
   const w=canvas.clientWidth,h=canvas.clientHeight
   const factor=proof?1:gfx.nominal(w,h)
   ctx.resize(w*factor,h*factor)
@@ -351,16 +931,28 @@ async function start(){
   progress(built+downloaded)
   mark=perf.span('stage',mark)
   await checkpoint()
-  await city(ctx,async n=>{
+  ctx.early=!!early?.on
+  report?.phase('city')
+  const build=await builder
+  await build(ctx,async n=>{
     built=.06+n*.60
     progress(built+downloaded)
+    stage(n===1?'Baking sunset…':'Building skyline…')
     // The last checkpoint precedes source release and the shadow bake.
-    if(n===1)await loading
+    if(n===1){
+      const was=report?.phase('download')
+      await loading
+      report?.phase(was)
+    }
     await checkpoint()
   })
   mark=perf.span('city',mark)
+  await ctx.step('player')
   report?.stage('world')
+  report?.phase('download')
   const {asset}=await loading
+  report?.phase('rest')
+  stage('Warming up…')
   progress(.87);await later()
   mark=perf.now()
   const first=await joining
@@ -371,6 +963,8 @@ async function start(){
   game.web(wardrobe.web)
   ctx.shapes.length=0
   if(!proof)game.summit()
+  report?.phase('draws')
+  await ctx.step('programs')
   ctx.prime()
   release(ctx,game.actor.root)
   mark=perf.span('player',mark)
@@ -382,27 +976,57 @@ async function start(){
     const spot=camera.position.clone(),pivot=game.motor.position
     const yAxis=pivot.clone().set(0,1,0)
     const scale=Math.min(factor,320/Math.max(1,w,h))
-    ctx.resize(w*scale,h*scale)
+    await ctx.step('drawn',()=>ctx.resize(w*scale,h*scale))
     for(const turn of [1,2,3]){
       const yaw=turn*Math.PI/2
       camera.position.copy(spot).sub(pivot).applyAxisAngle(yAxis,yaw).add(pivot)
       camera.quaternion.copy(q)
       camera.rotateOnWorldAxis(yAxis,yaw)
       game.render(0,true)
+      if(turn===1)await ctx.step('turned')
       progress(.93+.017*turn)
       await later()
     }
     camera.position.copy(spot)
     camera.quaternion.copy(q)
-    ctx.resize(w*factor,h*factor)
+    await ctx.step('picture',()=>ctx.resize(w*factor,h*factor))
     ctx.cut?.()
   }
   progress(.985);await later()
   game.render(0,proof)
+  // On some pages in Manhattan, how the first view's frame splits between work of a fixed
+  // size and work that goes with pixels (probe.js), for the frame-rate tally.
+  if(!proof&&mapName==='manhattan'&&picked({coarse:matchMedia('(pointer:coarse)').matches,
+    side:Math.min(window.screen.width,window.screen.height),lost:gfx.before})){
+    // Half of them where Auto ends, then back to their own level and buffer
+    // before anything is shown.
+    const render=()=>game.render(0),gl=ctx.renderer.getContext(),size=(a,b)=>ctx.resize(a,b)
+    const bottom=Math.random()<probe.bottom?gfx.bottom(w,h):null
+    if(bottom){
+      const was={level:quality.level,scale:quality.scale}
+      const level=(l,scale)=>{quality.setLevel(l);quality.scale=scale}
+      report?.probe(atBottom(render,gl,size,level,w*factor,h*factor,bottom,was),'bottom')
+    }
+    else report?.probe(firstView(render,gl,size,w*factor,h*factor))
+    ctx.cut?.()
+  }
+  // An arm of the comparison starts at the plainest the tier draws.
+  if(!proof&&means.bare)gfx.barest(w,h)
+  else if(!proof)gfx.measure(()=>game.render(0),ctx.renderer.getContext(),w,h)
+  report?.started(gfx.started)
   if(lost)return
+  started=true
+  // The figures' shadows from fewer triangles, now that loading is over:
+  // in Manhattan, where the city's shade hides most of the difference, and
+  // never in a capture, which must draw the same every time.
+  if(!proof&&mapName==='manhattan')figureShadows.begin()
+  // From here a shadow bake is small enough to go to the card in one piece
+  // again (render/portions.js).
+  ctx.portions=false
   perf.span('first frames',mark)
   perf.span('ready')
   report?.stage('frame')
+  stage('')
   progress(1)
   await later()
   if(proof){
@@ -414,13 +1038,32 @@ async function start(){
     }
   }else{
     screen.classList.add('ready')
+    // "Made with RenderBoy" reads in full through loading, then folds to
+    // its logo as the count of players does (game/live.js).
+    setTimeout(()=>document.getElementById('made-with')?.classList.add('folded'),hold)
     realtime(ctx,game,wardrobe)
   }
 }
 
 start().catch(error=>{
   console.error(error)
+  // Workers hired for a build that never began go.
+  islandModule?.then(m=>m.dismiss()).catch(()=>{})
+  // No try gave a context that works. Its own word of that may have come, and
+  // been passed over, while it was being tried.
+  if(!lived&&stillborn(canvas))gone()
   if(lost)return
+  // With no context at all, tally why, beside the error itself.
+  if(String(error).includes('Error creating WebGL')){
+    report?.error('WebGL 2 refused: '+refused)
+    // Chrome's two minutes after a second loss: this browser can play.
+    if(refused==='blocked'){
+      const again=gfx.spare
+      if(again)setTimeout(()=>inSight(anew),gfx.pause)
+      return failed('The browser has paused the graphics for two minutes. '+
+        (again?'The game starts again by itself.':'Try again after that.'),error)
+    }
+  }
   failed(String(error).includes('WebGL')?
     'This scene needs a browser with WebGL 2 enabled.':'The scene could not load.',error)
 })

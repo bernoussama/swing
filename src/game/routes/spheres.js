@@ -8,7 +8,8 @@ const end = {deep:[.03,.55,.16], hot:[.25,1.15,.3], core:[.8,1.4,.8]}
 // A checkpoint is a sphere at its true size: a clear shell with a bright
 // rim and a dot screen, solid in depth like anything else in the city. You
 // are in front of it when nearer, and inside it the near half is in front
-// of you. Where a building hides it, a faint outline shows through.
+// of you. Where a building hides it, a faint outline shows through. The
+// course maker draws its orbs with it too (courses/marks.js).
 export function shell(ctx,{ghost=false,order=7}={}) {
   const shared=ctx.u||{}
   const uniforms={
@@ -124,5 +125,8 @@ export function spheres(ctx) {
     if (run.motor) for (const s of all) s.uniforms.body.value.copy(run.motor.position).y+=1
   }
   function hide(){ for (const s of all) s.mesh.visible=false }
-  return {draw,hide}
+  function dispose(){
+    for (const {mesh} of all) { ctx.scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose() }
+  }
+  return {draw,hide,dispose}
 }

@@ -9,11 +9,16 @@ import {air} from './air.js'
 import {look} from './look.js'
 import {createQuality} from '../quality.js'
 import {perf} from '../perf.js'
+import {inPortions} from './portions.js'
+import {held} from './held.js'
 
 const prop=value=>({value})
-export function makeStage(canvas,{sky,art={},low=false,quality=createQuality({tier:low?'low':'high'})}){
-  const renderer=new T.WebGLRenderer({canvas,alpha:false,antialias:false,depth:false,powerPreference:'high-performance',
-    reversedDepthBuffer:true})
+// The renderer on a canvas. Throws when the canvas has no live context.
+export const makeRenderer=(canvas,powerPreference='high-performance')=>
+  new T.WebGLRenderer({canvas,alpha:false,antialias:false,depth:false,powerPreference,reversedDepthBuffer:true})
+// sheets: the painted sheets' shares on this page (render/budget.js).
+export function makeStage(renderer,{sky,art={},low=false,portions=false,pads=false,sheets=null,quality=createQuality({tier:low?'low':'high'})}){
+  const canvas=renderer.domElement
   renderer.info.autoReset=false
   const camera=new T.PerspectiveCamera(44,1,.097,7800)
   // Keep centimetre details stable at the other end of the river. The
@@ -31,9 +36,18 @@ export function makeStage(canvas,{sky,art={},low=false,quality=createQuality({ti
   const scene=new T.Scene(),ticks=[],shapes=[]
   const u={time:prop(0),night:prop(0),sun:prop(new T.Vector3(.26,.225,-.94).normalize()),
     focus:prop(4.65),wind:prop(.55),lit:prop(1),paint:prop(1),sunRay:prop(new T.Vector3()),
-    dusk:prop(0),vision:prop(0),weave:prop(swatches())}
-  const ctx={canvas,renderer,scene,camera,low,u,art,quality,shapes,ticks,
+    dusk:prop(0),vision:prop(0),weave:prop(swatches(sheets?.shares.weave))}
+  const ctx={canvas,renderer,scene,camera,low,portions,pads,sheets,u,art,quality,shapes,ticks,
     tick(fn){ticks.push(fn)},
+    // Taken out once this frame's have run: a tick may take itself out.
+    untick(fn){const i=ticks.indexOf(fn);if(i>=0)ticks[i]=null},
+    // Called as each big step of the load begins (vitals.js, steps); on an
+    // iPhone or iPad it looks for an error of the one before (render/fault.js).
+    // remake: a change of size due at that place.
+    async step(name,remake){remake?.()},
+    // The bytes the page has asked the card to hold, by kind, counted from
+    // here on (held.js).
+    held:held(renderer.getContext()),
     solid(x,y,z,w,h,d,{yaw=0,r=0,slope=0,tag='building',grip=true,roof=true,camera=true,player=true}={}){
       shapes.push({x,y,z,w,h,d,yaw,r,tag,grip,roof,camera,player,slope})
     },
@@ -71,7 +85,10 @@ export function makeStage(canvas,{sky,art={},low=false,quality=createQuality({ti
     feet=bakeContacts()
     lightPass(shadow.bake)
   }
+  // A streamed world bakes its light again as it moves.
+  ctx.rebake=part=>lightPass(shadow.bake,part)
   ctx.resize=(w,h)=>{
+    ctx.act?.('size')
     w=Math.max(1,Math.round(w));h=Math.max(1,Math.round(h))
     if(canvas.width!==w||canvas.height!==h)renderer.setSize(w,h,false)
     camera.aspect=w/h
@@ -90,10 +107,13 @@ export function makeStage(canvas,{sky,art={},low=false,quality=createQuality({ti
   // district first seen at speed would upload megabytes in one frame, so
   // draw everything once, hidden or not, into a single pixel while loading.
   function upload(){
-    const shown=[],culled=[],target=new T.WebGLRenderTarget(1,1)
+    const shown=[],culled=[],drawn=[],target=new T.WebGLRenderTarget(1,1)
+    const after=portions?inPortions():null
     scene.traverse(o=>{
       if(!o.visible){o.visible=true;shown.push(o)}
-      if(o.frustumCulled&&(o.isMesh||o.isLine||o.isPoints)){o.frustumCulled=false;culled.push(o)}
+      if(!(o.isMesh||o.isLine||o.isPoints))return
+      if(o.frustumCulled){o.frustumCulled=false;culled.push(o)}
+      if(after&&!Object.hasOwn(o,'onAfterRender')){o.onAfterRender=after;drawn.push(o)}
     })
     const active=renderer.getRenderTarget()
     try{
@@ -103,6 +123,7 @@ export function makeStage(canvas,{sky,art={},low=false,quality=createQuality({ti
       renderer.setRenderTarget(active)
       for(const o of shown)o.visible=false
       for(const o of culled)o.frustumCulled=true
+      for(const o of drawn)delete o.onAfterRender
       target.dispose()
     }
   }
@@ -144,7 +165,8 @@ export function makeStage(canvas,{sky,art={},low=false,quality=createQuality({ti
     u.sunRay.value.copy(u.sun.value).transformDirection(camera.matrixWorldInverse)
     const {frame}=perf
     let mark=perf.now()
-    for(const fn of ticks)fn(t,dt,camera,p)
+    for(const fn of ticks)fn?.(t,dt,camera,p)
+    if(ticks.includes(null))ticks.splice(0,ticks.length,...ticks.filter(Boolean))
     frame.world=-mark+(mark=perf.now())
     // Hold the drawing of a hard landing. The canvas keeps its last picture.
     if(!fresh&&dt>0&&style.held())return

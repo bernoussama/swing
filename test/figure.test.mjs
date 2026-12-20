@@ -108,7 +108,7 @@ test('each move the motor names is drawn by one set of poses',()=>{
   const direct=director()
   const action={mode:'air',move:'zip',moveAge:0,anchor:{},hand:1,velocity:v,age:.2}
   let view=direct(action,1/60,true)
-  assert.equal(view.mode,'swing','A zip is drawn on its line')
+  assert.equal(view.mode,'air','A zip is a dash with no line to be drawn on')
   assert.equal(view.move,'zip')
   assert.equal(view.moveAge,0)
   assert.equal(view.hand,1,'Every other field reads through')
@@ -121,6 +121,7 @@ test('each move the motor names is drawn by one set of poses',()=>{
   assert.equal(view.mode,'air')
   assert.equal(view.move,null)
   assert.equal(action.mode,'air','The motor state itself is never written')
+  assert.equal(director()({...action,move:'point',anchor:{}},1/60,true).mode,'swing','A point zip is drawn on its line')
 
   // Arriving on a point with the stick at rest, she stays crouched on it.
   const perch=director()
@@ -168,7 +169,10 @@ test('landings and flourishes are heard',()=>{
   assert(twist.has('cloth2')&&twist.has('whip'))
   assert(!listen(fall(40)).has('whip'))
   const zip=listen([...fall(4),...Array.from({length:30},()=>({...air,hand:1,act:'zip'}))])
-  assert(zip.has('snap')&&zip.has('spool'),'A zip is a line thrown and reeled in')
+  assert(zip.has('whip')&&zip.has('cloth2'),'A zip is a dash through the air')
+  assert(!zip.has('snap')&&!zip.has('spool'),'A zip throws no line')
+  const point=listen([...fall(4),...Array.from({length:30},()=>({...air,hand:1,act:'point'}))])
+  assert(point.has('snap')&&point.has('spool'),'A point zip is a line thrown and reeled in')
   const launch=listen([...fall(4),...Array.from({length:30},()=>({...air,act:'launch'}))])
   assert(launch.has('release'))
   const swing=vy=>({mode:'swing',age:.5,hand:1,tension:.9,speed:45,vy})

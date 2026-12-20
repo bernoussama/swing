@@ -1,6 +1,7 @@
 import { word } from '../../borough/press/type.js'
 import { flat, tiles } from '../../borough/parks/site.js'
 import { width, depth, road, walk, cuts, spans, gates } from './plan.js'
+import { excavate, banks } from './basin.js'
 
 const buff = {kind:'stone',color:0xb99a82}, base = {kind:'stone',color:0x7f6c70}
 const cap = {kind:'stone',color:0xdcc4a6}, pier = {kind:'stone',color:0xc7a88c}
@@ -263,16 +264,22 @@ export function terrain(park) {
   const covers = []
   for (const [a,c] of cuts.x) covers.push([a,0,c,depth])
   for (const [a,c] of cuts.z) for (const [l,r] of spans.x) covers.push([l,a,r,c])
+  // Filed with the turf they carry, whatever the lake takes out of them.
+  const solid = (s, rect, base, earth) => {
+    for (const [[l,n,r,f],top] of excavate(rect,carve,earth))
+      s.solid((l+r)*.5,(base+top)*.5,(n+f)*.5,r-l,top-base,f-n)
+  }
   for (const [l,n,r,f] of cells) {
     const s = park.at((l+r)*.5,(n+f)*.5)
-    s.solid((l+r)*.5,(road-.1)*.5,(n+f)*.5,r-l,.1-road,f-n)
+    solid(s,[l,n,r,f],road-.1,true)
     s.view(Infinity,b => flat(b,(l+r)*.5,.02,(n+f)*.5,r-l,f-n,turf))
   }
   for (const [l,n,r,f] of covers) {
     const s = park.at((l+r)*.5,(n+f)*.5)
-    s.solid((l+r)*.5,-slab*.5,(n+f)*.5,r-l,slab,f-n)
+    solid(s,[l,n,r,f],-slab,false)
     s.view(Infinity,b => flat(b,(l+r)*.5,.02,(n+f)*.5,r-l,f-n,turf))
   }
+  banks(park)
   // Mown turf close to, one print per room.
   for (const room of park.list) {
     const s = park.at(room.x+1,room.z+1,'turf')

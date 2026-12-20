@@ -123,7 +123,9 @@ export function cuttingTable(asset) {
     },{closed:true})
   }
 
-  function finish(material) {
+  // Everything cut so far as one geometry, its normals joined across each
+  // closed seam, with the part each vertex belongs to.
+  function sew() {
     const geometry = new T.BufferGeometry()
     const floats = (key,data,size) => geometry.setAttribute(key,new T.Float32BufferAttribute(data,size))
     floats('position',pos,3)
@@ -143,9 +145,15 @@ export function cuttingTable(asset) {
       normal.setXYZ(r,a.x,a.y,a.z)
     }
     for(const [id,p] of hasNormal) normal.setXYZ(id,p.x,p.y,p.z)
+    return {geometry, parts:Uint8Array.from(parts)}
+  }
+
+  // The figure, in place of the scan: what was sewn here, or elsewhere
+  // from the same model (player/cut.js).
+  function finish(material, {geometry, parts} = sew()) {
     const skin = new T.SkinnedMesh(geometry,material)
     skin.name = 'Rook'
-    skin.userData.parts = Uint8Array.from(parts)
+    skin.userData.parts = parts
     skin.frustumCulled = false
     skin.bind(new T.Skeleton(bones,inverses),new T.Matrix4())
     source.removeFromParent()
@@ -156,5 +164,5 @@ export function cuttingTable(asset) {
   // Every point cut so far, in millimetres: what later pieces must clear.
   const cut = () => Array.from({length:pos.length/3},(_,i) => V(pos[3*i],pos[3*i+1],pos[3*i+2]).multiplyScalar(1000))
 
-  return {source,bones,index,bind,joint,vertex,put,tri,panel,ellipsoid,cord,wear,finish,cut}
+  return {source,bones,index,bind,joint,vertex,put,tri,panel,ellipsoid,cord,wear,sew,finish,cut}
 }

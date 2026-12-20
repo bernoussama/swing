@@ -65,7 +65,13 @@ export const glazing = /* glsl */`
     float choice=fract(.383*cell.x+.211*cell.y+.052*(temper.g-.5)+seed);
     float shifting=drift.x+drift.y;
     float design=mix(floor(choice*9.),9.+mod(cell.x+2.*cell.y+shifting,4.),soft);
+#ifdef ROOM_PICTURES
+    // A map that defines ROOM_PICTURES lights its rooms from that many
+    // pictures of the sheet, hashed by window and row.
+    design=mix(design,mod(13.+floor(fract(.6180*cell.x+.3819*cell.y+.2713*shifting+temper.g)*ROOM_PICTURES),16.),lamp);
+#else
     design=mix(design,13.+mod(cell.x+cell.y+shifting,3.),lamp);
+#endif
     // Keep the reflection in the same direction on paired windows.
     bool turn=(dot(vec3(.94,0.,.26),N)<0.)!=(temper.b>.778);
     float dir=turn?-1.:1.;

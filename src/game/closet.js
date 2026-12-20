@@ -3,7 +3,7 @@
 // frame. None of it leaves the browser: what is earned comes from the
 // race's own records here.
 import { outfits, outfit, dusk } from '../player/wardrobe.js'
-import { webs, web, white } from './fiber/webs.js'
+import { webs, web, plain } from './fiber/webs.js'
 import { people, person, rook } from '../player/people/index.js'
 
 export const closetKey = 'swing-character'
@@ -49,13 +49,13 @@ const browser = {
 // person's own.
 export function closet({store = browser, best = ()=>null} = {}) {
   let text = null
-  try { text = store.get(closetKey) } catch { /* Storage blocked: Dusk. */ }
+  try { text = store.get(closetKey) } catch { /* Storage blocked: the defaults. */ }
   const saved = parse(text)
   const won = new Set(saved.won)
   let fastest = null
   try { fastest = best() } catch { /* No record to read. */ }
   for (const w of earned(fastest)) won.add(w)
-  let line = web(saved.rope) || white, dyed = !!saved.rope
+  let line = web(saved.rope) || plain, dyed = !!saved.rope
   let who = person(saved.person) || rook
   // Each person has an outfit of their own, worn until the player picks one;
   // a picked outfit then stays on whoever plays.

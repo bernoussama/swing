@@ -1,4 +1,13 @@
 @import '@fontsource/barlow-condensed/latin-800-italic.css';
+/* The play screen's shared measures (game/input/controls.css): the edges
+   every corner keeps to, and the corner map's size, which the clock and the
+   radio under it follow. */
+:root{
+  --gx:clamp(12px,2vw,28px);
+  --gy:clamp(10px,2vh,20px);
+  --map:clamp(84px,10vw,128px);
+}
+@media(max-height:300px){:root{--map:72px}}
 html,body{
   background:#18152f;
   color:#ffedcf;
@@ -53,5 +62,44 @@ input,textarea,[contenteditable]:not([contenteditable="false"]){
 #dawn:not([data-type]) :is(#dawn-title,#dawn-percent){visibility:hidden}
 #dawn[data-type="plain"] :is(#dawn-title,#dawn-percent){font-family:'Arial Narrow',sans-serif;font-stretch:condensed}
 #dawn.error #dawn-percent{display:none}
+/* The stage of the loading, under the percentage and well clear of the
+   credit below it. Its line keeps its height, written or empty, so nothing
+   moves as the words change. */
+#dawn-stage{margin:.45em 0 .9em;height:1.45em;font-size:14px;line-height:1.45;white-space:nowrap;opacity:.78;text-align:center}
+#dawn:not([data-type]) #dawn-stage{visibility:hidden}
+#dawn.error #dawn-stage{display:none}
 #dawn button{font:inherit;border:none;background:#ffce94;color:#18152f;cursor:pointer;padding:.34em 1em;margin:.8em}
 @media(prefers-reduced-motion:reduce){#dawn-progress .sun{animation:none}}
+/* "Made with RenderBoy" (src/renderboy.js): its logo, then the words, one
+   link, taken by a finger at once. */
+.renderboy{display:inline-flex;align-items:center;gap:7px;pointer-events:auto;touch-action:manipulation;
+  color:inherit;text-decoration:none;white-space:nowrap}
+.renderboy b{font-weight:inherit}
+.renderboy .logo{flex:none;display:block;width:24px;height:22px;pointer-events:none}
+/* In the lower right corner once play starts, at the edges the corners
+   share, on a keyboard or gamepad. It stays put through the pause menu,
+   and on a touch screen gives way to the thumbs (the cards carry it, in
+   their stub). */
+#made-with{position:fixed;z-index:7;right:calc(env(safe-area-inset-right,0px) + var(--gx));bottom:calc(env(safe-area-inset-bottom,0px) + var(--gy));
+  padding:6px 13px 6px 9px;border-radius:999px;background:rgba(22,19,40,.78);box-shadow:0 2px 10px rgba(0,0,0,.25);
+  font:italic 800 17px/1 'Barlow Condensed',sans-serif;letter-spacing:.02em;text-transform:uppercase;color:#fff3dc;
+  -webkit-tap-highlight-color:transparent}
+#made-with{gap:0;transition:background .15s,padding .6s ease}
+#made-with b{color:#ffbd75}
+/* Folded to the logo a few seconds into play, as the count of players
+   folds (game/live.js), the words open again under a mouse. */
+#made-with span{display:block;overflow:hidden;max-width:11em;margin-left:7px;transition:max-width .6s ease,margin-left .6s ease,opacity .45s ease}
+#made-with.folded{padding:6px 9px}
+#made-with.folded span{max-width:0;margin-left:0;opacity:0}
+@media(hover:hover){#made-with.folded:is(:hover,:focus-visible){padding:6px 13px 6px 9px}#made-with.folded:is(:hover,:focus-visible) span{max-width:11em;margin-left:7px;opacity:1}}
+#made-with:focus-visible{outline:2px solid #ef6161;outline-offset:3px}
+@media(hover:hover){#made-with:hover{background:rgba(22,19,40,.92)}}
+/* On the loading screen it sits under the percentage instead. */
+#dawn-made{margin-top:1.1em;font:italic 800 17px/1 'Barlow Condensed',sans-serif;letter-spacing:.02em;text-transform:uppercase;color:#fff3dc;opacity:.85}
+#dawn-made b{color:#ffbd75}
+#dawn-made:is(:hover,:focus-visible){opacity:1}
+#dawn:not([data-type]) #dawn-made{visibility:hidden}
+#dawn[data-type="plain"] #dawn-made{font-family:'Arial Narrow',sans-serif;font-stretch:condensed}
+#dawn:not(.ready,[hidden])~#made-with{visibility:hidden}
+body:has(.ink-controls.touch):has(#dawn:is(.ready,[hidden])) #made-with{display:none}
+body:has(>#open-full) #made-with{display:none}

@@ -91,3 +91,33 @@ test('without a graphics context the plain uniforms stay',()=>{
   assert.equal(frameBlock({u:{},scene:{}}),null)
   assert.equal(frameBlock({u:{},scene:{},renderer:{getContext:()=>({})}}),null)
 })
+
+// The text of the block that opens after `head`, to its closing brace.
+function block(source,head){
+  const from=source.indexOf(head)
+  assert.ok(from>=0,'missing: '+head)
+  let depth=0
+  for(let i=source.indexOf('{',from);i<source.length;i++){
+    if(source[i]==='{')depth++
+    if(source[i]==='}'&&--depth===0)return source.slice(from,i+1)
+  }
+  assert.fail('never closed: '+head)
+}
+
+test('what a gain of nought would multiply away is not worked out',()=>{
+  // The screens' own measures stand behind their gains, which are the same
+  // for the whole picture: a pixel's neighbours always take the same way,
+  // as the differences between them (fwidth) need.
+  assert.match(fragment,/bool screens=tone\.x\+tone\.y>0\.;/)
+  const inside=block(fragment,'if(screens){')
+  for(const part of ['fwidth(page)','fwidth(N)','graze=','hatching=','printed='])assert.ok(inside.includes(part),part)
+  assert.equal(fragment.split('fwidth(').length-1,2,'and nowhere else')
+  // The layered air: the flats, the mist in the streets, the burn.
+  const layered=aerial.split(/if\(mist\.x>[\d.]+\)\{/).length-1
+  assert.equal(layered,3)
+  const [sunk,burnt]=['sunkB = ','burnB = '].map(name=>aerial.lastIndexOf('if(mist.x>0.){',aerial.indexOf('float '+name)))
+  assert.ok(block(aerial.slice(sunk),'if(mist.x>0.){').includes('sunkB*'))
+  assert.ok(block(aerial.slice(burnt),'if(mist.x>0.){').includes('.66*burnB*'))
+  // The tint of the far streets, only where it has any weight.
+  assert.ok(block(fragment,'if(neighborhood>0.){').includes('blueShift'))
+})

@@ -7,12 +7,14 @@ const heights=[0,.23,-.23,.46,-.46,.6,-.6]
 
 // Clearance is a correction to the drawn eye, never to the input angles.
 // Work in the camera's right/up plane even if the boom has gone vertical.
-export function clearance(camera, motor){
+export function clearance(camera, motor, cast=motor.cast){
   const shift=new Vector3(),offset=new Vector3(),last=new Vector3()
   const axis=new Vector3(),up=new Vector3(),right=new Vector3(),near=new Vector3()
   const focus=new Vector3(),dir=new Vector3(),end=new Vector3(),track=new Vector3()
-  const pick=new Vector3(),best=new Vector3(),face=new Vector3()
-  const {cast,action}=motor
+  const pick=new Vector3(),best=new Vector3(),face=new Vector3(),carried=new Vector3()
+  // The heading the eye was drawn at a tick ago.
+  let lastSin=0,lastCos=1
+  const {action}=motor
 
   // Sample above the head so the side of a step, duct or moving car
   // doesn't pull the camera off a runner. Only start early for masonry
@@ -45,6 +47,7 @@ export function clearance(camera, motor){
   function place(p,goal,sy,cy,angle,length,arm,dt,surface,reframe,steady){
     const minimum=min(length,.99+.48*smoothstep(angle,0,1.15))
     const instant=dt===0
+    if(instant){lastSin=sy;lastCos=cy}
     const tipped=arm<1.8&&angle>1.26&&reframe>.1
     const located=camera.position
     const swim=action.mode==='swim'
@@ -167,11 +170,17 @@ export function clearance(camera, motor){
     // a post while the lower ray to the jacket does not. Step around it
     // only if the eye can make that trip in the current frame.
     near.addVectors(p,last)
+    // The eye of a tick ago, carried round with the view's turn since: a
+    // fast turn moves the eye a long way, all of it along the orbit. Only
+    // what moves it off the orbit is a jump to limit.
+    const turnCos=cy*lastCos+sy*lastSin,turnSin=sy*lastCos-cy*lastSin
+    if(turnSin)carried.set(p.x+last.x*turnCos+last.z*turnSin,p.y+last.y,p.z+last.z*turnCos-last.x*turnSin)
+    else carried.copy(near)
     // At walking speed a distant stair rail can brush the coat for one
     // frame. Keep the eye steady across successive posts.
     if(swim?arm<3:instant||arm<5||action.mode!=='ground'||goal.distanceToSquared(near)>.25){
       focus.copy(p);focus.y+=1.1
-      const abrupt=!instant&&near.distanceToSquared(goal)>1.2**2
+      const abrupt=!instant&&carried.distanceToSquared(goal)>1.2**2
       const view=abrupt&&tipped?angle-reframe:angle
       axis.set(sy*cos(view),sin(view),cy*cos(view))
       right.set(cy,0,-sy)
@@ -203,7 +212,7 @@ export function clearance(camera, motor){
           dir.copy(up).multiplyScalar(cos(a)).addScaledVector(right,sin(a))
           for(let n=.045;n<=min(score,.51);n+=.108){
             pick.copy(goal).addScaledVector(dir,n)
-            const delta=pick.distanceTo(near)
+            const delta=pick.distanceTo(carried)
             if(delta>.83||!visible(focus,.062,.67)||!reachable())continue
             const cost=n+.52*delta
             if(cost<score){
@@ -216,7 +225,7 @@ export function clearance(camera, motor){
         // Work perpendicular to a rapidly retracting arm so that the
         // detour stays in reach as the eye clears the obstacle.
         if(score===Infinity){
-          const depth=instant?0:end.subVectors(near,goal).dot(axis)
+          const depth=instant?0:end.subVectors(carried,goal).dot(axis)
           const retracting=depth>.24&&end.dot(up)<0&&!abrupt&&!clipped
           // If the jacket is hidden or the arm retracts suddenly, try
           // both sides of the image plane. A step back along the boom
@@ -228,7 +237,7 @@ export function clearance(camera, motor){
             if(i>=12)dir.addScaledVector(axis,i<24?-.67:abrupt?1.1:.5).normalize()
             for(let n=.03;n<min(score,1.2);n+=.03){
               pick.copy(goal).addScaledVector(dir,n)
-              const delta=instant?0:pick.distanceTo(near)
+              const delta=instant?0:pick.distanceTo(carried)
               if(delta>1.18)continue
               const clear=visible(focus,.046,.82)
               const readable=masked&&visible(face,.085,.8)
@@ -290,6 +299,8 @@ export function clearance(camera, motor){
       if(room+.001<goal.distanceTo(focus))goal.lerp(focus,1-room/goal.distanceTo(focus))
     }
     last.subVectors(goal,p)
+    lastSin=sy
+    lastCos=cy
   }
   return {lean,place}
 }

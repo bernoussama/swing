@@ -10,6 +10,8 @@ export const song = 128*bar
 // The quartet's own tune keeps its 48 seconds, whatever the score does.
 export const session = 48
 export const guard = .1
+// The score is recorded and played a phrase to a file (phrases.js).
+export const phrase = 8*bar
 export const starts = { music: guard }
 // Two overdubs ride on the score, eight bars each: one for a swing at speed, and
 // the drums for the peak of a run, which come last in the bank.
@@ -20,7 +22,8 @@ for (const [name, seconds] of Object.entries(durations)) {
   starts[name] = cursor + guard
   cursor += seconds + 2 * guard
 }
-export const lengths = { music: song + guard * 2, city: cursor }
+// Seconds in a file: each of the score's phrases, and the city's one sheet.
+export const lengths = { music: phrase + guard * 2, city: cursor }
 
 function cycle(t,d) {
   const offset = t-Math.floor(t/d)*d
@@ -231,6 +234,8 @@ function roseRoom(time,x,y,z,place) {
 
 // submit(id, sample, seconds into sample, playback rate, loop, L, R).
 // Coordinates follow the orbit camera, looking down -Z at zero yaw.
+// placed: whether the cues placed on this map's own shore, river, rail
+// and bridge play (false on a map they do not belong to).
 export function createScene() {
   let previous = -Infinity, step = 0, steps = [], hits = []
   let lastMode, lastHand, lastAge, lastMark, cast = 0, lift = 0, drums = 0
@@ -242,7 +247,7 @@ export function createScene() {
   const disturbed = new Map()
   return function cue({ t,scoreTime,x,y=0,z,yaw=0,foot=0,speed=0,wind=.5,
     mode='ground',age=0,impact=0,vy=0,hand=0,tension=0,mark=0,borough=false,
-    crossing=false,stroke=0,immersion=0,splash=0,splashAge=Infinity,act=null,peak=0 }, submit) {
+    crossing=false,stroke=0,immersion=0,splash=0,splashAge=Infinity,act=null,peak=0,placed=true }, submit) {
     const cos = Math.cos(yaw), sin = Math.sin(yaw)
     const swim = mode==='swim'
     const submerged = crossing ? clamp((immersion-.81)*1.66) : 0
@@ -272,8 +277,8 @@ export function createScene() {
     const edge = Math.min(Math.abs(streetX-x),Math.abs(streetZ-z))
     const air = .73 + .43*near(edge,16)
     const high = clamp((y-33)/274)
-    const offshore=crossing?clamp(Math.min(-135-z,z+662)/93):0
-    const bridge=near((x+z+252)*.707,21)
+    const offshore=crossing&&placed?clamp(Math.min(-135-z,z+662)/93):0
+    const bridge=placed?near((x+z+252)*.707,21):0
     const city = air*near(19+y,36)*(1-offshore*(.87-.67*bridge))
     pan('sideA','cityA',t,.177*city,-.71+.15*sin,1,true)
     pan('sideB','cityB',t,.159*city,.68+.15*sin,1,true)
@@ -324,8 +329,8 @@ export function createScene() {
         place('perch'+i,'wings',elapsed*rate,sx,sy+elapsed*2,sz,4,.183,rate)
     }
 
-    const rumble = rail(t,x,y,z,place,borough)
-    if (crossing) waterfront(ships,t,x,y,z,immersion,pan,place)
+    const rumble = placed ? rail(t,x,y,z,place,borough) : 0
+    if (crossing && placed) waterfront(ships,t,x,y,z,immersion,pan,place)
 
     // Small variations follow actual animation contacts. Keep a footfall
     // at the point of contact while the listener moves away from it.
@@ -432,13 +437,20 @@ export function createScene() {
         shot('tar5',.05,.25,-.33,.74)
         shot('scuff3',.09,.2,.28,.82)
       } else if (act==='skid') shot('scuff2',0,.3,0,.8)
-      else if (act==='zip' || act==='point') {
+      else if (act==='point') {
         // A short line thrown flat and hauled in at once: tighter and
         // higher than a swing's cast, with the reel running under it.
         const pitch=1.31+.06*Math.sin(++cast*2.41)
         shot('snap',0,.4+.1*plunge,-.2*hand,pitch)
         shot('whip',.02,.3,.3*hand,pitch+.2)
-        shot('spool',.03,.33,-.1*hand,act==='point' ? 1.22 : 1.5)
+        shot('spool',.03,.33,-.1*hand,1.22)
+      } else if (act==='zip') {
+        // A dash with no line: the air torn past her and the jacket
+        // snapping flat behind.
+        const pitch=1.06+.06*Math.sin(++cast*2.41)
+        shot('whip',0,.3+.1*fast,.3*hand,pitch)
+        shot('cloth2',.02,.22,-.3*hand,1.28)
+        shot('cloth4',.09,.14,.36*hand,1.12)
       } else if (act==='corner') {
         // The line comes round the brick with her weight on it.
         shot('whip',0,.3+.1*fast,-.5*hand,.58)

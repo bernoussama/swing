@@ -259,8 +259,8 @@ function yard(ctx,b,n) {
   for(let i=0;i<72;++i) stripe(n,-657,-194.06+i*.8,36.5,.032,0x684f50)
 }
 
-export function loft(ctx,b,n) {
-  quay(ctx,b,n,-676,-638,-195,'19',dockboard)
+export function loft(ctx,b,n,edge=quay) {
+  edge(ctx,b,n,-676,-638,-195,'19',dockboard)
   slip(ctx,b,n,-650.05,-195)
   workshop(ctx,b,n)
   yard(ctx,b,n)

@@ -10,7 +10,7 @@ import { coreRange, sightline, transition } from './trees/profiles.js'
 
 // Wind passes across the block and then through the crown. Use the same
 // displacement field for bark and foliage so the ends stay on the limbs.
-const bend = `
+export const bend = `
   float crown = max(0.,wp.y+18.) * .067;
   float phase = dot(wp.xz,vec2(-.31,-.105));
   float gust = sin(time*1.46 + phase + sin(time*.87 + phase*.45));
@@ -19,7 +19,7 @@ const bend = `
   wp += vec3(.98, -.16, .38) * ((.073*gust + .027*eddy)*push);
 `
 
-const flutter = bend + `
+export const flutter = bend + `
   float tip = fract(vUv.y * 6. + .001);
   float tipMotion = tip * push;
   float turn = sin(time * 6.6 + wp.x * 3.1 + wp.z * 4.2 + wp.y * 1.7);
@@ -43,7 +43,7 @@ function pack(mesh,foliage) {
   }
 }
 
-const hues = [
+export const hues = [
   [1.36,1.16,.47], // honey
   [1.37,.78,.42],  // persimmon
   [1.28,.44,.49],  // red maple
@@ -104,7 +104,7 @@ const portraits = {
 }
 
 // Work in kerb space, +X along the block, +Z out over the street.
-function grow(bark,leaves,x,z,detail,study,crossing) {
+export function grow(bark,leaves,x,z,detail,study,crossing) {
   const tips = [], limbs = [], laterals = [], singles = []
   const seed = 929143 + Math.round(x*7301+z*25919)
   const random = rng(seed), flecks = rng(seed+31), curl = rng(seed+47)

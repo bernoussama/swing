@@ -137,9 +137,10 @@ test('cumulative packets survive lost, duplicated, and reordered writes',async()
   assert.equal(r.active_ms,last.active_ms)
   assert.equal(r.metres,last.metres)
   assert.equal(r.day,'2026-12-12')
-  assert.equal(await post({...last,session:uuid(),revision:1},{},first+90*86400000),204)
-  assert.equal(rows().length,1)
-  assert.notEqual(rows()[0].session_id,r.session_id)
+  // Sessions are kept for good: a new one, long after, leaves this one be.
+  assert.equal(await post({...last,session:uuid(),revision:1},{},first+400*86400000),204)
+  assert.equal(rows().length,2)
+  assert.equal(rows().filter(row=>row.session_id===r.session_id).length,1)
 })
 
 test('collector has no public reads and rejects malformed, external or oversized reports',async()=>{

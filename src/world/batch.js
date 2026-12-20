@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, DoubleSide, Matrix3, Matrix4, Mesh, Vector3 } from 'three'
+import { free } from '../render/free.js'
 
 const kinds = Object.fromEntries(
   'plain brick stone paint iron zinc wood tar glass cloth leaf paper asphalt sand ceramic light'
@@ -75,6 +76,43 @@ function makeChunk(verts, indices, IndexArray = Uint32Array) {
   }
 }
 
+// The chunks of batches that are done with, kept for a later batch to
+// draw on. A builder draws a tile's detail into tens of megabytes of chunks
+// and keeps a tenth of it; made new for every batch, the rest waits on a
+// collector that a busy worker runs late, and on a browser that cannot
+// give an array's bytes back (render/free.js) it is all there until then.
+// A kept chunk still holds what was drawn on it: a batch reads no more of
+// a chunk than it has written. Nothing is kept unless keepChunks() says
+// how much, so a page holds none.
+// BYTES: of a chunk's six arrays, for each vertex it has room for.
+const BYTES = 62, store = new Map()
+let room = 0, kept = 0
+// bytes: the most to keep, here in this page or worker; 0 keeps none and
+// lets go of what is kept.
+export function keepChunks(bytes) {
+  room = bytes
+  if (!bytes) { store.clear(); kept = 0 }
+}
+// The bytes of chunks kept now.
+export const keptChunks = () => kept
+function takeChunk(verts, indices) {
+  const c = indices === 3 * verts ? store.get(verts)?.pop() : null
+  if (!c) return makeChunk(verts, indices)
+  kept -= BYTES * verts
+  c.count = c.size = 0
+  return c
+}
+// A chunk nothing reads again: kept if there is room and it is of the
+// usual shape, else its arrays given back at once.
+function giveChunk(c) {
+  const verts = c.pos.length / 3
+  if (c.index.length === 3 * verts && kept + BYTES * verts <= room) {
+    if (!store.has(verts)) store.set(verts, [])
+    store.get(verts).push(c)
+    kept += BYTES * verts
+  } else for (const a of [c.pos, c.normal, c.uv, c.color, c.surface, c.index]) free(a)
+}
+
 export class Batch {
   get indexCount() { return this._size }
   constructor() {
@@ -114,7 +152,7 @@ export class Batch {
     const c = this._chunk
     if (!c || (c.count + n) * 3 > c.pos.length || c.size + indices > c.index.length) {
       const capacity = 64 << Math.min(this._chunks.length, 7)
-      this._chunk = makeChunk(Math.max(n, capacity), Math.max(indices, 3 * capacity))
+      this._chunk = takeChunk(Math.max(n, capacity), Math.max(indices, 3 * capacity))
       this._chunks.push(this._chunk)
     }
     let color = style?.color ?? style ?? 0xffffff
@@ -335,7 +373,12 @@ export class Batch {
     return this
   }
 
-  geometry() {
+  // last: the batch is not drawn on again. Each chunk is then given back
+  // as it is copied (to the kept chunks, or its arrays to the browser:
+  // render/free.js), not held, dead, beside the geometry's until the batch
+  // itself is collected. The batch is spent: drawing on it or asking for
+  // its geometry again throws.
+  geometry(last = false) {
     const geo = new BufferGeometry(), n = this._count
     // WebGL2 reserves the all-ones index for primitive restart.
     const { pos, normal, uv, color, surface, index } = makeChunk(n, this._size, n <= 65535 ? Uint16Array : Uint32Array)
@@ -350,7 +393,9 @@ export class Batch {
       index.set(c.index.subarray(0, c.size), at)
       base += c.count
       at += c.size
+      if (last) giveChunk(c)
     }
+    if (last) this._chunks = this._chunk = null
     geo.setAttribute('position', new BufferAttribute(pos, 3))
     geo.setAttribute('normal', new BufferAttribute(normal, 3, true))
     geo.setAttribute('color', new BufferAttribute(color, 3))
@@ -360,7 +405,16 @@ export class Batch {
     return geo
   }
 
-  build(ctx, options = {}) {
+  // The batch is not drawn on or read again: its chunks are given back, as
+  // geometry(true) gives them. Nothing to do for one spent already.
+  drop() {
+    if (!this._chunks) return
+    for (const c of this._chunks) giveChunk(c)
+    this._chunks = this._chunk = null
+  }
+
+  // last: as for geometry.
+  build(ctx, options = {}, last = false) {
     const { transparent = false, dynamic = false } = options
     const material = options.material ?? ctx.material({
       ...options,
@@ -370,7 +424,7 @@ export class Batch {
       depthWrite: options.depthWrite ?? !transparent,
       alphaTest: options.alphaTest ?? .42
     })
-    const mesh = new Mesh(this.geometry(), material)
+    const mesh = new Mesh(this.geometry(last), material)
     mesh.name = options.name ?? ''
     mesh.castShadow = options.shadow !== false && !dynamic
     mesh.userData.dynamic = dynamic

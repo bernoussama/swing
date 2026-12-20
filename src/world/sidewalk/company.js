@@ -346,7 +346,8 @@ function distance(ctx,material,start,count) {
 }
 
 export function company(ctx){
-  const [first,second,third]=ctx.low?[4,13,28]:[6,21,40]
+  // A map may draw more of its crowd further off (ctx.crowdTiers).
+  const [first,second,third]=ctx.crowdTiers?.(ctx.low)??(ctx.low?[4,13,28]:[6,21,40])
   const count=first+second+third
   const data=new Float32Array(256*count)
   const texture=new DataTexture(data,64,count,RGBAFormat,FloatType)

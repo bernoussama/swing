@@ -1,5 +1,5 @@
 // Bits follow the browser's standard gamepad button order.
-const A=1, B=2, LB=1<<4, RB=1<<5, LT=1<<6, RT=1<<7, VIEW=1<<8, MENU=1<<9, RS=1<<11
+const A=1, B=2, Y=1<<3, LB=1<<4, RB=1<<5, LT=1<<6, RT=1<<7, VIEW=1<<8, MENU=1<<9, RS=1<<11
 const UP=1<<12, DOWN=1<<13, LEFT=1<<14, RIGHT=1<<15
 
 // There is no polling until the browser reports a recognised standard pad.
@@ -95,6 +95,8 @@ export function gamepad(on, state, held, ui, invoke) {
     if (down & MENU) return invoke('togglePause')
     // View restarts on the summit from anywhere, a race's results card included.
     if (down & VIEW) return invoke('reset')
+    // Y opens the big map, from play or the pause menu, and closes it.
+    if (down & Y) return invoke('map')
     if (state.paused) {
       if (down & B) invoke('togglePause')
       else if (down & A) ui.navigate(0)

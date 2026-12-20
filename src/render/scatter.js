@@ -3,16 +3,18 @@ import { DataTexture, LinearFilter } from 'three'
 // Pools of colour above the neighbourhoods. A lit street is narrow from
 // the pavement but fills the lower part of its canyon with reflected light.
 // Store the plan once and integrate it up to the visible wall in dust.frag.
-export function scatter(){
-  const n=448, span=5600
-  const ink=new Uint8Array(n*n*4)
-  let seed=9851023
-  const rand=()=>((seed=Math.imul(16807,seed)+1|0)>>>0)/4294967296
-  const cyan=[.04,.66,1], blue=[.03,.21,1], rose=[1,.11,.31]
-  const violet=[.55,.18,1], apricot=[1,.47,.19], peach=[1,.31,.18]
+export const dyes={cyan:[.04,.66,1],blue:[.03,.21,1],rose:[1,.11,.31],
+  violet:[.55,.18,1],apricot:[1,.47,.19],peach:[1,.31,.18]}
+
+// A plan n cells wide over span metres, centred on the origin, and rows
+// cells deep (a shallower plan keeps the rows from the top: z is counted
+// from the middle of the square one). light() lays an elliptic pool of one
+// dye, r across x and w across z.
+export function plan(n,rows=n,span=5600){
+  const ink=new Uint8Array(n*rows*4)
   function light(x,z,r,w,dye,level){
     const a=n*(.5+x/span),b=n*(.5+z/span),u=n*r/span,v=n*w/span
-    const hi=Math.min(n,a+u),end=Math.min(n,b+v)
+    const hi=Math.min(n,a+u),end=Math.min(rows,b+v)
     for(let j=Math.max(0,Math.floor(b-v));j<end;j++){
       const dz=(j+.5-b)/v
       let i=Math.max(0,Math.floor(a-u))
@@ -26,6 +28,15 @@ export function scatter(){
       }
     }
   }
+  return {ink,light}
+}
+
+export function scatter(){
+  const n=448
+  const {ink,light}=plan(n)
+  let seed=9851023
+  const rand=()=>((seed=Math.imul(16807,seed)+1|0)>>>0)/4294967296
+  const {cyan,blue,rose,violet,apricot,peach}=dyes
   // High glass downtown, a warmer waterfront across from it, violet
   // manufacturing blocks under and to either side of the elevated line.
   light(193,122,339,427,blue,.85)

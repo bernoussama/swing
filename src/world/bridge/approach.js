@@ -265,7 +265,7 @@ function vault(b,d,wire,place,grade,a,c,sa,sc) {
   }
 }
 
-export function approach(ctx,b,wire,frame,grade,s,end) {
+export function approach(ctx,b,wire,frame,grade,s,end,borough=ctx.borough===true) {
   const d=new Batch().push(frame)
   function place(x,y,q,w,h,depth,style) {
     if (style) b.box(x,y,-q,w,h,depth,style)
@@ -281,10 +281,10 @@ export function approach(ctx,b,wire,frame,grade,s,end) {
   pier(d,place,-361,[-13.4,0,13.4],grade(-361)-1.63)
   vault(b,d,wire,place,grade,s-6,-329,-1.78,-8.44)
   vault(b,d,wire,place,grade,-329,-361,-8.44,-8.72)
-  vault(b,d,wire,place,grade,-361,ctx.borough===true?end:-445,-8.72,-9.91)
+  vault(b,d,wire,place,grade,-361,borough?end:-445,-8.72,-9.91)
 
   // Beyond the yards the old retaining arcade descends to the boulevard.
-  const row=ctx.borough===true?[]:[-445,-476,-507,-538,end]
+  const row=borough?[]:[-445,-476,-507,-538,end]
   for (let i=0;i<row.length;i++) {
     const q=row[i], roof=grade(q)-1.67
     b.box(0,(roof-19.3)*.5,-q,31.59,roof+19.3,4.32,stone)
@@ -295,7 +295,7 @@ export function approach(ctx,b,wire,frame,grade,s,end) {
       b.quad([x,u,-a],[x,roof,-q],[x,roof-1.31,-q],[x,u-1.31,-a],block)
     }
   }
-  const mesh=d.pop().build(ctx,{name:'East River · anchorage shutters and vault ribs',aerial:crossingAir})
+  const mesh=d.pop().build(ctx,{name:'East River · anchorage shutters and vault ribs',aerial:crossingAir},true)
   const center=new Vector3(0,-4,296).applyMatrix4(frame)
   ctx.tick((t,dt,camera)=>{mesh.visible=center.distanceToSquared(camera.position)<221*221})
 }

@@ -1,5 +1,6 @@
 import { stations } from '../route.js'
 import { Batch } from '../../batch.js'
+import { keep } from '../../../render/keep.js'
 
 const iron=color=>({color,kind:'iron'})
 const night=iron(0x232232), seal=iron(0x171a27), ironwork=iron(0x394357)
@@ -82,6 +83,7 @@ function lenses(ctx,trains,sites) {
   }
   const obj=lamps.build(ctx,{dynamic:true,name:'El • signals'})
   const {color}=obj.geometry.attributes
+  keep(color)
   const perLamp=color.count/(sites.length*3)
   const update=t=>{
     const traffic=trains?.(t)??[]

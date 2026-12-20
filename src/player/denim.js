@@ -33,6 +33,53 @@ export function redye(texture,set) {
   }
 }
 
+// The same cloth in one outfit's dye at a smaller size, for others drawn
+// as the player is (crowd/actors.js): one texture an outfit, shared. With
+// `wait` (a promise of the next frame), it is a promise of the texture,
+// painted a piece a frame, the dye a band of rows at a time: the same
+// texture, with no frame long for it.
+export function cloth(set, size = 256, wait = null) {
+  const steps = dyeing(set, size)
+  if (!wait) {
+    let step
+    do step = steps.next(); while (!step.done)
+    return step.value
+  }
+  return (async () => {
+    for (;;) {
+      const step = steps.next()
+      if (step.done) return step.value
+      await wait()
+    }
+  })()
+}
+const BANDS = 8
+function* dyeing(set, size) {
+  const full = document.createElement('canvas')
+  full.width = full.height = 1024
+  const g = weave(full)
+  if (set && set.trousers !== dusk.trousers) {
+    yield
+    const image = g.getImageData(0,0,1024,1024)
+    // Each pixel is dyed by its own colour alone, so in bands as at once.
+    const rows = 1024/BANDS*1024*4
+    for (let band = 0; band < BANDS; band++) {
+      yield
+      restain(image.data.subarray(band*rows,(band+1)*rows),set)
+    }
+    yield
+    g.putImageData(image,0,0)
+  }
+  yield
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = size
+  canvas.getContext('2d').drawImage(full,0,0,size,size)
+  full.width = full.height = 1
+  const tex = new CanvasTexture(canvas)
+  tex.flipY = false
+  return tex
+}
+
 function weave(canvas) {
   const g = canvas.getContext('2d',{willReadFrequently:true})
   g.setTransform(1,0,0,1,0,0)
