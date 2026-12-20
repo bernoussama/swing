@@ -50,6 +50,12 @@
   <div id="warning" hidden><strong></strong><span></span></div>
 </section>
 <section id="readout" aria-live="off"></section>
+<section id="stats" hidden aria-label="Performance" aria-keyshortcuts="F3">
+  <div><strong id="fps">—</strong> FPS <span id="frameTime"></span></div>
+  Draw calls <b id="calls"></b>
+  Triangles <b id="triangles"></b>
+  GPU est. <b id="gpu"></b>
+</section>
 <p id="keys">WASD move · Mouse look · Space up · Shift + Space launch · C down · Shift boost · Click or F spin · R reset · T debug</p>
 <aside id="panel" hidden>
   <div class="row"><strong>Debug</strong><button id="close" aria-label="Close debug">×</button></div>

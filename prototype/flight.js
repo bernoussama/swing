@@ -163,6 +163,7 @@ addEventListener('pointerdown',sound.unlock)
 addEventListener('keydown',sound.unlock)
 document.addEventListener('visibilitychange',()=>{if(document.hidden) sound.quiet()})
 const held=new Set()
+const stats=find('#stats')
 const missions=['Intercept','Checkpoints','Free flight']
 let momentum=true, mission=missions[0]
 const classicKeys=find('#keys').textContent
@@ -185,6 +186,11 @@ function cancelDrift(){
 }
 let yaw=0, pitch=0, dragging=false, classicShiftAt=-1e9, motion
 addEventListener('keydown',e=>{
+  if(e.code==='F3'){
+    e.preventDefault()
+    if(!e.repeat) stats.hidden=!stats.hidden
+    return
+  }
   // A focused slider keeps its own arrow keys. Every other key flies.
   if(e.target===level) return
   if(e.target.tagName==='INPUT'){
@@ -347,7 +353,7 @@ progress(1)
 loading.hidden=true
 
 const target=new T.Vector3(), desired=new T.Vector3(), view=new T.Vector3()
-let t=0, previous=performance.now(), mode='Hover', fps=60
+let t=0, previous=performance.now(), mode='Hover'
 let kick=0, chase=0, fresh=true
 const sole=new T.Vector3()
 const down=new T.Vector3(0,-1,0), mid=new T.Vector3()
@@ -375,6 +381,30 @@ function restart(){
 }
 
 const readout=find('#readout')
+let sampleStart,frames=0,fps='—'
+document.addEventListener('visibilitychange',()=>{sampleStart=undefined})
+function measure(now){
+  // Use real frame intervals, not the physics timestep capped at 100 ms.
+  if(sampleStart===undefined){
+    sampleStart=now
+    frames=0
+    return
+  }
+  frames++
+  const elapsed=now-sampleStart
+  if(elapsed<500) return
+  const ms=elapsed/frames
+  fps=Math.round(1000/ms)
+  sampleStart=now
+  frames=0
+  if(stats.hidden) return
+  const {calls,triangles}=ctx.renderer.info.render
+  find('#fps').textContent=fps
+  find('#frameTime').textContent=ms.toFixed(1)+' ms'
+  find('#calls').textContent=calls.toLocaleString()
+  find('#triangles').textContent=triangles.toLocaleString()
+  find('#gpu').textContent=Math.round(ctx.held().total/1048576)+' MiB'
+}
 function show(input,move){
   const v=motor.travel
   drawHud(momentum,motor,input,move,settings)
@@ -382,7 +412,7 @@ function show(input,move){
   readout.innerHTML=[
     ['Mode',mode],['Speed',v.length().toFixed(1)+' m/s'],['Level',Math.hypot(v.x,v.z).toFixed(1)+' m/s'],
     ['Vertical',v.y.toFixed(1)+' m/s'],['Altitude',(motor.position.y+19.2-.9).toFixed(1)+' m'],
-    ['Impact',(move.hitAge<1?move.hitSpeed:0).toFixed(1)+' m/s'],['Surge',motor.surge.length().toFixed(1)+' m/s'],['Thrust',Math.round(motor.thrust*100)+'%'],['Energy','∞'],['FPS',Math.round(fps)]
+    ['Impact',(move.hitAge<1?move.hitSpeed:0).toFixed(1)+' m/s'],['Surge',motor.surge.length().toFixed(1)+' m/s'],['Thrust',Math.round(motor.thrust*100)+'%'],['Energy','∞'],['FPS',fps]
   ].map(([k,value])=>k+'<b>'+value+'</b>').join('<br>')
 }
 
@@ -391,10 +421,10 @@ function frame(now){
   const dt=Math.min(.1,(now-previous)/1000)
   previous=now
   if(!dt) return
+  if(edit.active||maps.open) sampleStart=undefined
   if(edit.active) return edit.frame(dt)
   if(maps.open) return maps.update(t,dt,actor)
   t+=dt
-  fps+=(1/dt-fps)*.05
   const input=read()
   const move=motion.step(dt,input)
   cancelExit=false
@@ -510,6 +540,7 @@ function frame(now){
   if(momentum&&mission==='Checkpoints') race.step(dt,camera)
   else hunt.step(dt,camera)
   ctx.render(t,dt,motor.position,actor)
+  measure(now)
   show(input,move)
   maps.draw(t,dt)
 }

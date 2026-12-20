@@ -42,6 +42,8 @@ Pass within 4 m of a solid at 26 m/s or faster. Stay close for at least 2 m and 
 
 An impact above 10 m/s damages the pack according to the speed into the surface. Thrust and turning weaken as damage rises. At 60% the back jet shuts down and catches fire. At 100% it explodes once. The remaining jets provide 42% forward and boost thrust. Press **R** to repair and restart. **T** adjusts damage, near misses, spin protection and sound volume.
 
+Press **F3** in either flight mode to toggle performance stats independently of **H**. FPS and frame time average the last half-second. Draw calls and triangles count the latest frame. GPU memory estimates tracked WebGL allocations, not total device usage.
+
 ### Maps
 
 The bottom-left map rotates with the camera and zooms out as you speed up. Taller buildings appear warmer. Teal marks the drone or checkpoint. **H** hides the map with the instruments.
