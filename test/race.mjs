@@ -243,8 +243,10 @@ const posts=(calls,path)=>calls.filter(c=>c.method==='POST'&&c.path===path)
 // roamed, as play counts would hold them, then the Worker's scheduled
 // recount.
 async function raced(db,sql,n,roamed=1){
+  // The recount reads the real clock, so the sessions are from today.
+  const today=new Date().toISOString().slice(0,10)
   sql.exec(`WITH RECURSIVE k(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM k WHERE i<${n+roamed-1})
-    INSERT INTO play_sessions SELECT 's'||i,'p'||i,'2026-12-12',0,0,'touch',1,0,60000,0,0,0,0,0,0,
+    INSERT INTO play_sessions SELECT 's'||i,'p'||i,'${today}',0,0,'touch',1,0,60000,0,0,0,0,0,0,
       CASE WHEN i<${n} THEN 1 ELSE 0 END,0,0,0,0,0,0,0,0,0,'rook','dusk','white' FROM k`)
   assert.deepEqual(await recount(db),{racers:n,players:n+roamed})
 }
