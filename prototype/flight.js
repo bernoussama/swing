@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { makeRenderer, makeStage } from '../src/render/index.js'
+import { graphics } from '../src/graphics.js'
 import { island } from './flight-map.js'
 import { navigation } from './navigation.js'
 import { MAP_KEY } from '../src/game/routes/plot.js'
@@ -23,6 +24,8 @@ import mural from '../art/flight.webp?url'
 import {track as trackEvent} from './umami.js'
 
 const world=island?import('../src/island/index.js'):import('../src/world.js')
+const gfx=graphics(new URLSearchParams(location.search),false,{capPhoneHigh:island,city:island?'manhattan':'sunset'})
+const {low,quality,portions}=gfx
 
 // Phase 1 flight playground: the game's city and renderer, the Peregrine suit,
 // the flight motor and a follow camera. T opens the debug panel.
@@ -98,6 +101,7 @@ function controls(){
   if(tools) find('#difficulty').hidden=!momentum
   find('#level').hidden=find('#mission').hidden=!momentum
   find('#mission').textContent='J · '+mission
+  find('#graphics').textContent='G · '+quality.mode[0].toUpperCase()+quality.mode.slice(1)
   find('#keys').textContent=momentum?
     'W thrust · Hold right mouse / V to cut thrust · A/D strafe · S reverse · Space climb · C dive · X hover · Shift boost · Click / F spin · R retry':classicKeys
   find('#edit').hidden=!momentum
@@ -131,6 +135,7 @@ addEventListener('keydown',e=>{
   if(key==='KeyP'&&momentum&&!e.repeat) return find('#edit').click()
   if(key==='KeyL'&&momentum&&!e.repeat) find('#level').click()
   if(key==='KeyJ'&&momentum&&!e.repeat) find('#mission').click()
+  if(key==='KeyG'&&!e.repeat) find('#graphics').click()
   if(key==='KeyF'&&!e.repeat) motion.spin()
   if(key==='KeyH'&&!e.repeat) find('#hudToggle').click()
   if(__JET_DEV__&&key==='KeyT'&&!e.repeat) tools.toggle()
@@ -184,6 +189,7 @@ mapButton.onclick=()=>{
   const url=new URL(location.href)
   const next=island?'sunset':'manhattan'
   url.searchParams.set('map',next)
+  url.searchParams.set('quality',quality.mode)
   trackEvent('city',{city:next})
   location.assign(url)
 }
@@ -196,10 +202,20 @@ function progress(n){
 
 const sky=new T.Texture(), art={east:new T.Texture(),flight:new T.Texture()}
 const paintings=Promise.all([painting(sundown,sky),painting(east,art.east),painting(mural,art.flight)])
-const ctx=makeStage(makeRenderer(canvas),{sky,art})
-function fit(){ctx.resize(canvas.clientWidth*Math.min(2,devicePixelRatio),canvas.clientHeight*Math.min(2,devicePixelRatio))}
+const ctx=makeStage(makeRenderer(canvas),{sky,art,low,portions,quality})
+let sized=true
+const frames=gfx.pace(ctx.renderer,()=>{sized=true},()=>ctx.island?.pending>0)
+function fit(){
+  ctx.resize(...frames.size(canvas.clientWidth,canvas.clientHeight))
+  sized=false
+}
 fit()
-addEventListener('resize',fit)
+addEventListener('resize',()=>{sized=true})
+function showGraphics(){
+  find('#graphics').textContent='G · '+quality.mode[0].toUpperCase()+quality.mode.slice(1)
+}
+find('#graphics').onclick=()=>{gfx.cycle();showGraphics()}
+showGraphics()
 ctx.openPierExit=!island
 const city=island?(await world).island:(await world).city
 await city(ctx,async n=>{
@@ -287,7 +303,7 @@ const target=new T.Vector3(), desired=new T.Vector3(), view=new T.Vector3()
 let t=0, previous=performance.now(), mode='Hover'
 let kick=0, chase=0, fresh=true
 let reportedOutcome=''
-let runLive=false
+let run=null
 const cityName=island?'manhattan':'sunset'
 function seconds(value){
   return Math.round((Number(value)||0)*100)/100
@@ -310,8 +326,8 @@ function session(){
   }
 }
 function runStats(){
-  if(momentum&&mission==='Intercept') return {time:seconds(hunt.elapsed)}
-  if(momentum&&mission==='Checkpoints'&&race.run){
+  if(run.mission==='Intercept') return {time:seconds(hunt.elapsed)}
+  if(run.mission==='Checkpoints'&&race.run){
     const total=race.run.course.length
     const reached=race.run.state==='done'?total:race.run.mark
     const time=race.run.state==='done'&&race.run.splits.length?race.run.splits.at(-1)/100:race.run.elapsed
@@ -320,7 +336,7 @@ function runStats(){
   return {}
 }
 function runLabel(result,stats){
-  const current=session()
+  const current=run
   const parts=[current.city,current.mode,current.mission,current.course,current.level]
   if(current.custom) parts.push('custom')
   if(result) parts.push(result)
@@ -332,12 +348,14 @@ function reportOutcome(result){
   if(reportedOutcome===mission) return
   reportedOutcome=mission
   const stats=runStats()
-  trackEvent('mission-outcome',{...session(),result,...stats,run:runLabel(result,stats)})
+  trackEvent('mission-outcome',{...run,result,...stats,run:runLabel(result,stats)})
 }
 const sole=new T.Vector3()
 const down=new T.Vector3(0,-1,0), mid=new T.Vector3()
 function restart(){
-  if(runLive&&!reportedOutcome) reportOutcome('retry')
+  // Only a run that left the start and restarts unchanged is a retry.
+  const next=session()
+  if(run&&motor.active&&!reportedOutcome&&Object.keys(next).every(k=>next[k]===run[k])) reportOutcome('retry')
   motor.reset()
   const made=momentum&&edit.path(mission)
   if(made) motor.position.copy(made.start)
@@ -359,7 +377,7 @@ function restart(){
   }
   held.clear()
   reportedOutcome=''
-  runLive=true
+  run=next
 }
 
 const readout=find('#readout')
@@ -380,6 +398,11 @@ function frame(now){
   previous=now
   if(!dt) return
   if(edit.active||maps.open||guide.open) tools?.pause()
+  if(sized){
+    fit()
+    // Resizing clears the canvas, and these screens don't redraw it.
+    if(guide.open||maps.open) ctx.render(t,0,motor.position,actor)
+  }
   if(guide.open) return
   if(edit.active) return edit.frame(dt)
   if(maps.open) return maps.update(t,dt,actor)
@@ -502,11 +525,16 @@ function frame(now){
   if(momentum&&mission==='Checkpoints'&&race.run?.state==='done') reportOutcome('complete')
   if(move.risk.damage===1) reportOutcome('wrecked')
   ctx.render(t,dt,motor.position,actor)
+  frames.frame(dt,performance.now()-now,now)
   tools?.measure(now,ctx)
   show(input,move)
   maps.draw(t,dt)
 }
 restart()
+ctx.render(0,0,motor.position,actor)
+gfx.measure(()=>ctx.render(0,0,motor.position,actor),ctx.renderer.getContext(),canvas.clientWidth,canvas.clientHeight)
+fit()
+ctx.portions=false
 trackEvent('flight-start',session())
 await new Promise(requestAnimationFrame)
 frame(performance.now())

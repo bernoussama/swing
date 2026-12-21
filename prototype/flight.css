@@ -82,7 +82,7 @@ body.making :is(#visor,#shock){display:none}
 #warning span:not(:empty){display:block;color:#fff5d6;margin-top:3px}
 #shock{background:radial-gradient(ellipse at center,#fff8de94,transparent 45%,#ff481679 72%,#ff2310ee),
   repeating-conic-gradient(from 13deg,#fff8e655 0 .18deg,transparent .2deg 7deg);mask:radial-gradient(ellipse,#0009,transparent 36%,#000 76%)}
-@media(max-width:1550px){#objective{top:16px;right:16px;left:auto;transform:none}}
+@media(max-width:1780px){#objective{top:16px;right:16px;left:auto;transform:none}}
 @media(max-width:1000px){#objective{top:53px}.cluster{top:32%}#warning{top:18%}}
 @media(max-width:700px){
   nav{right:8px;gap:2px}nav button{padding:6px 4px;font-size:11px}

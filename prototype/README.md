@@ -1,6 +1,6 @@
 # Jetverse
 
-The suit viewer, **T** tuning panel, **F3** performance overlay and collision visualization (`?hits=1`) are local dev-server tools only. All builds, including beta, omit them. Players can change difficulty with **L**.
+The suit viewer, **T** tuning panel, **F3** performance overlay and collision visualization (`?hits=1`) are local dev-server tools only. All builds, including beta, omit them. Players can change difficulty with **L** and graphics with **G**.
 
 From the repository root, run `npm ci` once, then `npx vite --config prototype/vite.config.js`.
 For a static build in `out/propulsion`, run `npx vite build --config prototype/vite.config.js`.
@@ -27,7 +27,7 @@ The viewer opens in Study, the raised-palm stance from the supplied reference. P
 
 ## Flight
 
-Open `/flight.html` on the same server. Select a city and press **Start flight** to load it. Press **?** to pause and view the controls. The default mode is **Momentum**. Press **M** to switch to Classic. Both modes share the same collision checks, camera and suit.
+Open `/flight.html` on the same server. Select a city and graphics, then press **Start flight** to load it. **Auto**, **High** and **Low** are Swingverse’s quality modes: Auto watches frame times and sheds resolution, then shadows and draw distance. The browser remembers the choice. Press **G** in flight to cycle it. Press **?** to pause and view the controls. The default mode is **Momentum**. Press **M** to switch to Classic. Both modes share the same collision checks, camera and suit.
 
 ### Momentum
 

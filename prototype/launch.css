@@ -18,6 +18,7 @@
 #launch h1 span{color:var(--ice)}
 #choices,#launch #loading{width:min(335px,84vw)}
 #launch fieldset{border:0;display:flex;gap:6px;padding:0;margin:0 0 20px}
+#launch fieldset:last-of-type{margin-bottom:16px}
 #launch legend{padding:0;font-size:14px}
 #launch label{position:relative;flex:1;text-align:center;padding:12px 0;font-size:17px;cursor:pointer;
   background:#100f2a99;border:1px solid #fff5;border-radius:5px}

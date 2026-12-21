@@ -30,6 +30,11 @@
         <label><input type="radio" name="city" value="manhattan" checked>Manhattan</label>
         <label><input type="radio" name="city" value="sunset">Sunset City</label>
       </fieldset>
+      <fieldset><legend>Graphics</legend>
+        <label><input type="radio" name="graphics" value="auto" checked>Auto</label>
+        <label><input type="radio" name="graphics" value="high">High</label>
+        <label><input type="radio" name="graphics" value="low">Low</label>
+      </fieldset>
       <button id="start">Start flight <span aria-hidden="true">❯❯</span></button>
       <button id="guide">Controls <kbd>?</kbd></button>
       <p>Keyboard &amp; mouse required</p>
@@ -53,7 +58,7 @@
     <dt>V / Right click</dt><dd>Hold to cut thrust and cool faster</dd>
     <dt>F / Left click</dt><dd>Spin into a turn</dd>
     <dt>X</dt><dd>Hold position</dd>
-    <dt>J / L</dt><dd>Cycle mission / difficulty</dd>
+    <dt>J / L / G</dt><dd>Cycle mission / difficulty / graphics</dd>
     <dt>R / P</dt><dd>Restart / edit route</dd>
     <dt>N / H</dt><dd>City map / toggle HUD</dd>
     <dt>M</dt><dd>Switch Momentum / Classic</dd>
@@ -65,6 +70,7 @@
   <button id="level" title="Change difficulty and restart"></button>
   <button id="edit" title="Edit the course or drone path">P · Edit</button>
   <button id="hudToggle" aria-pressed="true">H · HUD</button>
+  <button id="graphics" title="Change graphics"></button>
   <button id="map" title="Switch city and restart"></button>
   <button id="help" aria-label="Flight controls" title="Flight controls (?)">?</button>
 </nav>
