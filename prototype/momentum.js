@@ -51,7 +51,7 @@ export const burstPercent=k=>Math.ceil(100*BURST_CHARGE/k.capacity)
 const DIVE_TILT=-1.32
 // Upstream's fall model: a dive pulls 2.15 g, and falls meet terminal drag.
 const DIVE_GRAVITY=2.15, FALL_DRAG_SPEED=30, TERMINAL=105, DIVE_TERMINAL=108
-const MAX_SPEED=114
+export const MAX_SPEED=114
 // A burst carries the suit before the auto-brake may catch it.
 const BURST_COAST=.4, EXIT_WINDOW=.22
 // Powered hover: vertical thrust balances weight and damps vertical speed.

@@ -32,7 +32,7 @@ document.querySelector(`[name="graphics"][value="${keptMode()}"]`).checked=true
 document.querySelector('#guide').onclick=()=>guide.showModal()
 guide.querySelector('button').onclick=()=>guide.close()
 document.addEventListener('keydown',e=>{
-  if(e.key!=='?'||e.repeat||document.body.classList.contains('making')||document.querySelector('#flightAtlas').open) return
+  if(e.key!=='?'||e.repeat||document.body.classList.contains('making')||document.querySelector('dialog[open]:not(#guidebook)')) return
   if(guide.open) guide.close()
   else if(launch.hidden) document.querySelector('#help').click()
   else guide.showModal()

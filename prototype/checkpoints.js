@@ -1,17 +1,12 @@
 import {Line3, Vector3} from 'three'
-import {course as mapCourse,island} from './flight-map.js'
+import {island} from './flight-map.js'
+import {courses} from './courses.js'
 import {spheres} from '../src/game/routes/spheres.js'
 
-import {crossing,tunnel,gantry,entrance,exit} from './works.js'
-
-const {legs:upstreamLegs,rings:upstream,start,title,version,margin}=mapCourse
-export const rings=island?upstream:[upstream[0],crossing,[74,5,-173,15],...tunnel,[225,5,-173,12],
-  gantry,entrance,exit,[463,7,-127,14],...upstream.slice(4)]
-const legs=island?upstreamLegs:[{name:'The Drop',end:1},{name:'Waterfront',end:2},{name:'The Tunnel',end:6},{name:'Power Station',end:10},
-  ...upstreamLegs.slice(2).map(({name,end})=>({name,end:end+7}))]
+export const {legs,rings,start,title,version,margin}=courses[island?'manhattan':'sunset']
 const course=rings.map(([x,y,z,r,kind])=>({x,y,z,r,axis:kind==='sphere'?null:kind,point:new Vector3(x,y,z)}))
 const baseKey='peregrine-tunnel-'+version
-const time=cs=>Math.floor(cs/6000)+':'+(cs%6000/100).toFixed(2).padStart(5,'0')
+export const time=cs=>Math.floor(cs/6000)+':'+(cs%6000/100).toFixed(2).padStart(5,'0')
 
 export function summit(motor,made){
   const gates=made?made.orbs.map(({x,y,z})=>({x,y,z,r:13,point:new Vector3(x,y,z)})):course
@@ -101,5 +96,5 @@ export function checkpoints(ctx,motor,track){
     status.textContent=leg.name+' · '+run.mark+'/'+course.length+' · '+time(Math.floor(run.elapsed*100))+
       (delta===null?'':' · '+(delta>0?'+':'')+(delta/100).toFixed(2)+' s')
   }
-  return {reset,step,get run(){return run},get target(){return course[run.mark]?.point}}
+  return {reset,step,get run(){return run},get custom(){return custom},get target(){return course[run.mark]?.point}}
 }

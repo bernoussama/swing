@@ -82,7 +82,7 @@ export function tools(settings,cancelDrift,changeLevel){
 </section>
 <aside id="panel" hidden>
   <div class="row"><strong>Debug</strong><button id="close" aria-label="Close debug">×</button></div>
-  <form><label id="difficulty">Difficulty · restarts flight
+  <form id="tuning"><label id="difficulty">Difficulty · restarts flight
     <select name="level"><option>Easy</option><option selected>Medium</option><option>Hard</option></select>
     <small>Easy · unlimited boost<br>Medium · heat and cooling<br>Hard · heat and battery</small>
   </label></form>
@@ -94,7 +94,7 @@ export function tools(settings,cancelDrift,changeLevel){
   for(const [key,title,min,max,step,section] of fields){
     if(section!==group){
       group=section
-      find('form').insertAdjacentHTML('beforeend','<h3>'+section+'</h3>')
+      find('#tuning').insertAdjacentHTML('beforeend','<h3>'+section+'</h3>')
     }
     const label=document.createElement('label')
     label.innerHTML=title+'<output></output><input type="range">'
@@ -105,7 +105,7 @@ export function tools(settings,cancelDrift,changeLevel){
       label.querySelector('output').value=slider.value
     }
     slider.oninput()
-    find('form').append(label)
+    find('#tuning').append(label)
   }
   const level=find('select[name=level]')
   level.onchange=()=>{level.blur();changeLevel(level.value)}
@@ -113,13 +113,13 @@ export function tools(settings,cancelDrift,changeLevel){
     level.value=name
     for(const name of ['capacity','regen','heating','heatReset','cooling','cutCooling']){
       const enabled=name==='capacity'||name==='regen'?settings.battery:settings.heatEnabled
-      find('form').elements[name].parentElement.hidden=!enabled
+      find('#tuning').elements[name].parentElement.hidden=!enabled
     }
   }
   find('#defaults').onclick=()=>{
     const prior=level.value
-    find('form').reset()
-    for(const slider of find('form').elements) slider.oninput?.()
+    find('#tuning').reset()
+    for(const slider of find('#tuning').elements) slider.oninput?.()
     if(prior!==level.value) level.onchange()
   }
   const panel=find('#panel')

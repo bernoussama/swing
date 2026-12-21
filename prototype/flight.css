@@ -115,3 +115,14 @@ body:has(#radar:not([hidden])) #keys{max-width:64vw;left:22vw}
 #flightAtlas .how{color:var(--sheet)}
 #flightAtlas output:not(:empty){position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
   background:var(--ink);padding:12px 18px;border-radius:6px;pointer-events:none}
+
+#lesson{position:absolute;left:50%;bottom:3vh;transform:translateX(-50%);width:min(440px,90vw);padding:14px 22px 12px;
+  text-align:center;background:#101424d9;border-radius:8px}
+#lesson[hidden],body.making #lesson{display:none}
+#lesson small,#lesson span{display:block}
+#lesson small{color:#a1f8ff}
+#lesson strong{display:block;font-size:32px;line-height:1.2}
+#lesson span{font-size:16px}
+#lesson button{margin-top:6px;color:#cbcbe1}
+#lesson kbd{border:1px solid #fff7;border-radius:4px;padding:0 5px;font:500 13px Barlow}
+body.learning :is(nav button:not(#help),#keys){display:none}

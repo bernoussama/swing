@@ -1,6 +1,9 @@
 import * as T from 'three'
 import { makeRenderer, makeStage } from '../src/render/index.js'
 import { graphics } from '../src/graphics.js'
+import { budget } from '../src/budget.js'
+import { splitMode, wideMode } from '../src/island/perf/runs.js'
+import { family } from '../src/vitals.js'
 import { island } from './flight-map.js'
 import { navigation } from './navigation.js'
 import { MAP_KEY } from '../src/game/routes/plot.js'
@@ -12,6 +15,8 @@ import { momentumDefaults, levels, boostStatus } from './momentum.js'
 import { checkpoints } from './checkpoints.js'
 import { editor } from './editor.js'
 import { works } from './works.js'
+import { boardPanel } from './board.js'
+import { lesson } from './lesson.js'
 import { intercept, targetMarker } from './intercept.js'
 import { movement, spinTime } from './motion.js'
 import { wake } from './wake.js'
@@ -24,7 +29,10 @@ import mural from '../art/flight.webp?url'
 import {track as trackEvent} from './umami.js'
 
 const world=island?import('../src/island/index.js'):import('../src/world.js')
-const gfx=graphics(new URLSearchParams(location.search),false,{capPhoneHigh:island,city:island?'manhattan':'sunset'})
+// Auto times the first view and starts at a quality this device can hold.
+const options=new URLSearchParams(location.search)
+if(!options.has('climb')) options.set('climb','on')
+const gfx=graphics(options,false,{city:island?'manhattan':'sunset'})
 const {low,quality,portions}=gfx
 
 // Phase 1 flight playground: the game's city and renderer, the Peregrine suit,
@@ -85,14 +93,22 @@ addEventListener('keydown',sound.unlock)
 document.addEventListener('visibilitychange',()=>{if(document.hidden) sound.quiet()})
 const held=new Set()
 const guide=document.querySelector('#guidebook')
-find('#help').onclick=()=>{
+const scores=boardPanel(island?'manhattan':'sunset')
+const paused=()=>guide.open||scores.open
+function pause(){
   held.clear()
   dragging=false
   motion?.cancel()
   document.exitPointerLock?.()
   sound.quiet()
-  guide.showModal()
 }
+find('#help').onclick=()=>{pause();guide.showModal()}
+function openBoard(){
+  pause()
+  const finished=race.run?.state==='done'&&!race.custom
+  scores.show(level,finished?race.run.splits:null)
+}
+find('#boardOpen').onclick=openBoard
 const missions=['Intercept','Checkpoints','Free flight']
 let momentum=true, mission=missions[0]
 const classicKeys=find('#keys').textContent
@@ -105,6 +121,7 @@ function controls(){
   find('#keys').textContent=momentum?
     'W thrust · Hold right mouse / V to cut thrust · A/D strafe · S reverse · Space climb · C dive · X hover · Shift boost · Click / F spin · R retry':classicKeys
   find('#edit').hidden=!momentum
+  find('#boardOpen').hidden=!momentum||mission!=='Checkpoints'
   const made=momentum&&edit.path(mission)
   hunt.reset(momentum&&mission==='Intercept',mission==='Intercept'?made:null)
   race.reset(momentum&&mission==='Checkpoints',level,made)
@@ -117,7 +134,7 @@ function cancelDrift(){
 }
 let yaw=0, pitch=0, dragging=false, classicShiftAt=-1e9, motion
 addEventListener('keydown',e=>{
-  if(guide.open||!motion) return
+  if(paused()||!motion) return
   if(tools?.key(e)) return
   const key=e.code
   if(!motion||edit.active) return
@@ -136,6 +153,11 @@ addEventListener('keydown',e=>{
   if(key==='KeyL'&&momentum&&!e.repeat) find('#level').click()
   if(key==='KeyJ'&&momentum&&!e.repeat) find('#mission').click()
   if(key==='KeyG'&&!e.repeat) find('#graphics').click()
+  if(key==='KeyB'&&!e.repeat&&!find('#boardOpen').hidden){
+    e.preventDefault()
+    return openBoard()
+  }
+  if(key==='Enter'&&teach) return skipLesson()
   if(key==='KeyF'&&!e.repeat) motion.spin()
   if(key==='KeyH'&&!e.repeat) find('#hudToggle').click()
   if(__JET_DEV__&&key==='KeyT'&&!e.repeat) tools.toggle()
@@ -203,6 +225,13 @@ function progress(n){
 const sky=new T.Texture(), art={east:new T.Texture(),flight:new T.Texture()}
 const paintings=Promise.all([painting(sundown,sky),painting(east,art.east),painting(mural,art.flight)])
 const ctx=makeStage(makeRenderer(canvas),{sky,art,low,portions,quality})
+// What this device lets the streamed city hold and how it draws it, as in Swingverse.
+const gl=ctx.renderer.getContext(), apple=family(gl)==='apple'
+ctx.budget=budget({low,coarse:gfx.coarse,memory:navigator.deviceMemory,cores:navigator.hardwareConcurrency,gpu:apple?'apple':''})
+ctx.builders=ctx.budget.builders
+ctx.card=ctx.budget.card
+ctx.split=splitMode(null,!!gl.getExtension('WEBGL_multi_draw'),apple,gfx.coarse)
+ctx.wide=wideMode(null,apple,gfx.coarse)
 let sized=true
 const frames=gfx.pace(ctx.renderer,()=>{sized=true},()=>ctx.island?.pending>0)
 function fit(){
@@ -303,7 +332,7 @@ const target=new T.Vector3(), desired=new T.Vector3(), view=new T.Vector3()
 let t=0, previous=performance.now(), mode='Hover'
 let kick=0, chase=0, fresh=true
 let reportedOutcome=''
-let run=null
+let run=null, finishedFor=0
 const cityName=island?'manhattan':'sunset'
 function seconds(value){
   return Math.round((Number(value)||0)*100)/100
@@ -345,17 +374,45 @@ function runLabel(result,stats){
   return parts.join(' · ')
 }
 function reportOutcome(result){
-  if(reportedOutcome===mission) return
+  // The lesson's drone is slower, so its times don't belong with real ones.
+  if(teach||reportedOutcome===mission) return
   reportedOutcome=mission
   const stats=runStats()
   trackEvent('mission-outcome',{...run,result,...stats,run:runLabel(result,stats)})
 }
+// The first flight teaches launch, boost and brake before the chase.
+const taughtKey='jet-first-flight'
+let teach=null
+try{if(!localStorage.getItem(taughtKey)) teach=lesson()}catch{}
+const card=find('#lesson')
+function showLesson(){
+  document.body.classList.toggle('learning',!!teach)
+  card.hidden=!teach
+  if(!teach||card.querySelector('strong').textContent===teach.text.say) return
+  card.querySelector('small').textContent=teach.label
+  card.querySelector('strong').textContent=teach.text.say
+  card.querySelector('span').textContent=teach.text.hint
+  card.querySelector('button').hidden=!teach.label
+}
+function endLesson(){
+  if(hunt.caught) reportedOutcome=mission
+  teach=null
+  try{localStorage.setItem(taughtKey,'done')}catch{}
+  showLesson()
+}
+function skipLesson(){endLesson();restart()}
+card.querySelector('button').onclick=skipLesson
 const sole=new T.Vector3()
 const down=new T.Vector3(0,-1,0), mid=new T.Vector3()
 function restart(){
   // Only a run that left the start and restarts unchanged is a retry.
   const next=session()
-  if(run&&motor.active&&!reportedOutcome&&Object.keys(next).every(k=>next[k]===run[k])) reportOutcome('retry')
+  const same=!!run&&Object.keys(next).every(k=>next[k]===run[k])
+  if(same&&motor.active&&!reportedOutcome) reportOutcome('retry')
+  if(teach&&run){
+    if(same) teach.retry()
+    else endLesson()
+  }
   motor.reset()
   const made=momentum&&edit.path(mission)
   if(made) motor.position.copy(made.start)
@@ -377,7 +434,9 @@ function restart(){
   }
   held.clear()
   reportedOutcome=''
+  finishedFor=0
   run=next
+  showLesson()
 }
 
 const readout=find('#readout')
@@ -397,13 +456,13 @@ function frame(now){
   const dt=Math.min(.1,(now-previous)/1000)
   previous=now
   if(!dt) return
-  if(edit.active||maps.open||guide.open) tools?.pause()
+  if(edit.active||maps.open||paused()) tools?.pause()
   if(sized){
     fit()
     // Resizing clears the canvas, and these screens don't redraw it.
-    if(guide.open||maps.open) ctx.render(t,0,motor.position,actor)
+    if(paused()||maps.open) ctx.render(t,0,motor.position,actor)
   }
-  if(guide.open) return
+  if(paused()) return
   if(edit.active) return edit.frame(dt)
   if(maps.open) return maps.update(t,dt,actor)
   t+=dt
@@ -520,9 +579,20 @@ function frame(now){
   u.wind.value=Math.min(1,.5+.3*u.vision.value)
 
   if(momentum&&mission==='Checkpoints') race.step(dt,camera)
-  else hunt.step(dt,camera)
+  else hunt.step(dt,camera,teach)
+  if(teach){
+    teach.step(dt,{speed:motor.travel.length(),boosting:motor.thrust===1,caught:hunt.caught})
+    if(teach.over) endLesson()
+    else showLesson()
+  }
   if(momentum&&mission==='Intercept'&&hunt.caught) reportOutcome('complete')
-  if(momentum&&mission==='Checkpoints'&&race.run?.state==='done') reportOutcome('complete')
+  if(momentum&&mission==='Checkpoints'&&race.run?.state==='done'){
+    reportOutcome('complete')
+    // Leave a moment to enjoy the finish, then offer the board once.
+    const before=finishedFor
+    finishedFor+=dt
+    if(!race.custom&&before<1.2&&finishedFor>=1.2) openBoard()
+  }
   if(move.risk.damage===1) reportOutcome('wrecked')
   ctx.render(t,dt,motor.position,actor)
   frames.frame(dt,performance.now()-now,now)
@@ -532,7 +602,7 @@ function frame(now){
 }
 restart()
 ctx.render(0,0,motor.position,actor)
-gfx.measure(()=>ctx.render(0,0,motor.position,actor),ctx.renderer.getContext(),canvas.clientWidth,canvas.clientHeight)
+gfx.measure(()=>ctx.render(0,0,motor.position,actor),gl,canvas.clientWidth,canvas.clientHeight)
 fit()
 ctx.portions=false
 trackEvent('flight-start',session())

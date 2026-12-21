@@ -60,14 +60,29 @@
     <dt>X</dt><dd>Hold position</dd>
     <dt>J / L / G</dt><dd>Cycle mission / difficulty / graphics</dd>
     <dt>R / P</dt><dd>Restart / edit route</dd>
+    <dt>B</dt><dd>Leaderboard, in Checkpoints</dd>
     <dt>N / H</dt><dd>City map / toggle HUD</dd>
     <dt>M</dt><dd>Switch Momentum / Classic</dd>
   </dl>
   <p>Press <kbd>?</kbd> to reopen these controls.</p>
 </dialog>
+<dialog id="board" aria-labelledby="boardTitle">
+  <div class="row"><h2 id="boardTitle"></h2><button aria-label="Close leaderboard">✕</button></div>
+  <form hidden>
+    <p>You finished in <strong></strong></p>
+    <label>Name on the board <input name="racer" maxlength="12" autocomplete="nickname" spellcheck="false"></label>
+    <button>Post time</button>
+  </form>
+  <output role="status"></output>
+  <ol></ol>
+</dialog>
+<div id="lesson" role="status" hidden>
+  <small></small><strong></strong><span></span><button>Skip <kbd>Enter</kbd></button>
+</div>
 <nav>
   <button id="switch"></button><button id="mission"></button>
   <button id="level" title="Change difficulty and restart"></button>
+  <button id="boardOpen" title="Best times for this course">B · Board</button>
   <button id="edit" title="Edit the course or drone path">P · Edit</button>
   <button id="hudToggle" aria-pressed="true">H · HUD</button>
   <button id="graphics" title="Change graphics"></button>

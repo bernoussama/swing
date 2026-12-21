@@ -9,6 +9,12 @@ For a static build in `out/propulsion`, run `npx vite build --config prototype/v
 
 From the repository root, `npm run build:jetverse` prepares the public site with flight at `/` and the social preview at `/preview.jpg`. After authenticating the Cloudflare CLI for the `bernoussama.com` zone, run `npm run deploy:jetverse` to build and publish to `jet.bernoussama.com`. The separate `prototype/deploy` project pins `cf` and does not use Swingverse’s Wrangler configuration.
 
+### Leaderboards
+
+Checkpoints has one board for each city and difficulty. Press **B** to open it, or finish the built-in course and it opens by itself. A time is sent only when the player presses **Post time**. Custom courses and Intercept keep local results only.
+
+The Worker in `prototype/deploy` runs Swingverse’s [race leaderboard](../worker/race.js) unchanged and swaps in Jetverse’s [courses](courses.js) as it is bundled. Times are stored in the `jetverse-race` D1 database, made from [race.sql](../worker/race.sql). The run’s clock is the browser’s own, so the server refuses only impossible times. Raise `edition` in `courses.js` if a course or the flight model changes enough that old times no longer compare.
+
 ### Analytics
 
 On `jet.bernoussama.com`, Jetverse loads the supported tracker:
@@ -27,9 +33,11 @@ The viewer opens in Study, the raised-palm stance from the supplied reference. P
 
 ## Flight
 
-Open `/flight.html` on the same server. Select a city and graphics, then press **Start flight** to load it. **Auto**, **High** and **Low** are Swingverse’s quality modes: Auto watches frame times and sheds resolution, then shadows and draw distance. The browser remembers the choice. Press **G** in flight to cycle it. Press **?** to pause and view the controls. The default mode is **Momentum**. Press **M** to switch to Classic. Both modes share the same collision checks, camera and suit.
+Open `/flight.html` on the same server. Select a city and graphics, then press **Start flight** to load it. **Auto**, **High** and **Low** are Swingverse’s quality modes: Auto times the first view to choose where to start, then watches frame times and sheds resolution, then shadows and draw distance. The browser remembers the choice. Press **G** in flight to cycle it. Press **?** to pause and view the controls. The default mode is **Momentum**. Press **M** to switch to Classic. Both modes share the same collision checks, camera and suit.
 
 ### Momentum
+
+The first flight in a browser teaches launch, boost and brake before the drone moves, then lets you catch a slower one. **Enter** skips it. Clear `jet-first-flight` from local storage to see it again.
 
 Catch the drone by flying within 10 m of it. The clock starts with your first movement. Cut across its turns or dive toward the river to meet it on the next bend. **R** repairs the suit and retries from the current start. **J** cycles through Intercept, Checkpoints and free flight.
 

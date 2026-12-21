@@ -21,11 +21,14 @@ export function intercept(scene,rig,motor,settings,track){
     relative.subVectors(target.position,motor.position)
   }
 
-  function step(dt,camera){
+  // `lesson` parks the drone out of sight until the pilot can fly, then slows it.
+  function step(dt,camera,lesson){
     if(!enabled||caught) return
+    marker.hidden=status.hidden=!!lesson?.parked
+    if(lesson?.parked) return
     if(motor.active){
       elapsed+=dt
-      distance=(distance+dt*settings.droneSpeed)%length
+      distance=(distance+dt*(lesson?.droneSpeed??settings.droneSpeed))%length
     }
     route.getPointAt(distance/length,target.position)
     target.lookAt(route.getPointAt(((distance+1)%length)/length,ahead))

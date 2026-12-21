@@ -1,12 +1,7 @@
 import {Batch} from '../src/world/batch.js'
+import {crossing,tunnel,gantry,entrance,exit} from './courses.js'
 
 // The railway crossing and power house from the flight clip, fitted to the waterfront.
-// Gate centres also locate the physical openings. Axis is the direction of travel.
-export const crossing=[53,9,-80,9,'z']
-export const tunnel=[[112,7,-166,6,'x'],[151,1,-181,5,'x'],[190,6,-166,6,'x']]
-export const gantry=[305,5,-173,8,'x']
-export const entrance=[374,5,-173,7,'x']
-export const exit=[420,5,-173,6,'x']
 
 const concrete={kind:'stone',color:0xb4a799}, steel={kind:'iron',color:0x384050}
 const pipe={kind:'paint',color:0x368689}, red={kind:'paint',color:0xb13c27}
