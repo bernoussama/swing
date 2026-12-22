@@ -24,8 +24,18 @@ export function intercept(scene,rig,motor,settings,track){
   // `lesson` parks the drone out of sight until the pilot can fly, then slows it.
   function step(dt,camera,lesson){
     if(!enabled||caught) return
-    marker.hidden=status.hidden=!!lesson?.parked
-    if(lesson?.parked) return
+    if(lesson){
+      const away=lesson.parked
+      // Begin the first chase well ahead, wherever the pilot stopped.
+      if(!away&&!target.visible){
+        do route.getPointAt((distance+=10)/length,target.position)
+        while(distance<length-10&&target.position.distanceTo(motor.position)<180)
+        relative.subVectors(target.position,motor.position)
+      }
+      marker.hidden=status.hidden=away
+      target.visible=!away
+      if(away) return
+    }
     if(motor.active){
       elapsed+=dt
       distance=(distance+dt*(lesson?.droneSpeed??settings.droneSpeed))%length
